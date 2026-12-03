@@ -1,0 +1,21 @@
+import "server-only";
+import { createServerClient } from "@supabase/ssr";
+import { cookies } from "next/headers";
+import { SUPABASE_ANON_KEY, SUPABASE_URL } from "./config";
+
+/** Request-scoped Supabase client acting AS THE SIGNED-IN USER (RLS applies). */
+export async function createClient() {
+  const store = await cookies();
+  return createServerClient(SUPABASE_URL, SUPABASE_ANON_KEY, {
+    cookies: {
+      getAll: () => store.getAll(),
+      setAll(list) {
+        try {
+          list.forEach(({ name, value, options }) => store.set(name, value, options));
+        } catch {
+          /* called from a Server Component: the middleware refreshes the session instead */
+        }
+      },
+    },
+  });
+}

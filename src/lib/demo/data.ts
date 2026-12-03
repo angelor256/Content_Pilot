@@ -36,6 +36,7 @@ export const demoWorkspace: WorkspaceInfo = {
   id: "ws-demo",
   name: "Vargas Studio",
   plan: "Business",
+  isDemo: true,
   usage: [
     { label: "Designs", used: 62, limit: 100 },
     { label: "AI text", used: 148, limit: 400 },

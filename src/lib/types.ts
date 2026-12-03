@@ -159,6 +159,8 @@ export interface WorkspaceInfo {
   id: string;
   name: string;
   plan: "Free" | "Creator" | "Business" | "Business Plus";
+  /** true while workspace + usage are sample data (no signed-in account). */
+  isDemo: boolean;
   usage: { label: string; used: number; limit: number }[];
 }
 

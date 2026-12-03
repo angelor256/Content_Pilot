@@ -6,9 +6,11 @@ import { NAV_ITEMS, isActive } from "@/lib/nav";
 import { cn } from "@/lib/cn";
 import type { UserInfo, WorkspaceInfo } from "@/lib/types";
 import { Logo, ProgressBar } from "@/components/ui/misc";
+import { signOut } from "@/lib/auth/actions";
+import { LogOut } from "lucide-react";
 import { BrandSwitcher } from "./brand-switcher";
 
-export function Sidebar({ user, workspace, onNavigate }: { user: UserInfo; workspace: WorkspaceInfo; onNavigate?: () => void }) {
+export function Sidebar({ user, workspace, live, onNavigate }: { user: UserInfo; workspace: WorkspaceInfo; live: boolean; onNavigate?: () => void }) {
   const pathname = usePathname();
   return (
     <div className="flex h-full flex-col bg-navy px-4 pb-4 pt-5 text-canvas">
@@ -49,8 +51,9 @@ export function Sidebar({ user, workspace, onNavigate }: { user: UserInfo; works
         <div className="rounded-[var(--radius-lg)] bg-white/[0.06] p-3.5 ring-1 ring-white/10">
           <div className="mb-3 flex items-center justify-between">
             <span className="text-xs font-medium text-white">{workspace.plan} plan</span>
-            <span className="rounded-full bg-coral/20 px-2 py-0.5 text-[10px] font-semibold uppercase tracking-wider text-coral">Demo</span>
+            {workspace.isDemo && <span className="rounded-full bg-coral/20 px-2 py-0.5 text-[10px] font-semibold uppercase tracking-wider text-coral">Demo</span>}
           </div>
+          {workspace.usage.length === 0 && <p className="text-[11px] leading-snug text-navy-300">Usage tracking arrives with plans in Phase 8.</p>}
           <div className="space-y-2.5">
             {workspace.usage.map((u) => (
               <div key={u.label}>
@@ -77,6 +80,13 @@ export function Sidebar({ user, workspace, onNavigate }: { user: UserInfo; works
             <span className="block truncate text-xs text-navy-300">{workspace.name}</span>
           </span>
         </Link>
+        {live && (
+          <form action={signOut}>
+            <button type="submit" className="flex w-full items-center gap-3 rounded-[var(--radius-md)] px-3 py-2 text-sm text-navy-300 transition-colors hover:bg-white/[0.06] hover:text-white">
+              <LogOut className="size-4" aria-hidden /> Sign out
+            </button>
+          </form>
+        )}
       </div>
     </div>
   );

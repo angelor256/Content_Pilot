@@ -1,0 +1,107 @@
+// Verifies the migration and every RLS guarantee against a real Postgres (PGlite, in-memory).
+// Run: npm run test:rls
+import { PGlite } from "@electric-sql/pglite";
+import { readFileSync } from "node:fs";
+import assert from "node:assert/strict";
+
+const db = new PGlite();
+await db.exec(`
+  create role anon nologin; create role authenticated nologin; create role service_role nologin bypassrls;
+  create schema auth;
+  create table auth.users (id uuid primary key default gen_random_uuid(), email text, raw_user_meta_data jsonb default '{}');
+  create function auth.uid() returns uuid language sql stable as
+    $$ select nullif(current_setting('request.jwt.claim.sub', true), '')::uuid $$;
+  grant usage on schema auth, public to anon, authenticated;
+  grant execute on function auth.uid() to anon, authenticated;
+`);
+await db.exec(readFileSync(new URL("../supabase/migrations/0001_init.sql", import.meta.url), "utf8"));
+
+let passed = 0;
+const as = async (uid, fn) => {
+  await db.exec(`set role authenticated; select set_config('request.jwt.claim.sub','${uid ?? ""}',false)`);
+  try { return await fn(); } finally { await db.exec(`reset role`); }
+};
+const q = (sql, p) => db.query(sql, p);
+const denied = async (name, fn) => {
+  let err = null;
+  try { await fn(); } catch (e) { err = e; }
+  assert.ok(err, `expected "${name}" to be denied`);
+  assert.match(String(err.message), /row-level security|permission denied|violates|not authenticated|must be|limit reached|invalid input/i,
+    `"${name}" failed for an unexpected reason: ${err.message}`);
+  passed++; console.log("  ✓ denied:", name);
+};
+const ok = (name, cond) => { assert.ok(cond, name); passed++; console.log("  ✓", name); };
+
+const mk = async (email, name) =>
+  (await q(`insert into auth.users (email, raw_user_meta_data) values ($1, $2) returning id`, [email, JSON.stringify({ full_name: name, preferred_language: "es" })])).rows[0].id;
+const alice = await mk("a@x.io", "Alice");
+const bob = await mk("b@x.io", "Bob");
+const carol = await mk("c@x.io", "Carol"); // viewer in Alice's workspace
+
+console.log("Profiles & workspaces");
+ok("signup trigger creates profile with language", (await q(`select preferred_language l, full_name n from profiles where id=$1`, [alice])).rows[0].l === "es");
+const wsA = await as(alice, async () => (await q(`select create_workspace('Vargas Studio!') id`)).rows[0].id);
+const wsB = await as(bob, async () => (await q(`select create_workspace('Bob Co') id`)).rows[0].id);
+ok("creator becomes owner", (await q(`select role from workspace_members where workspace_id=$1 and user_id=$2`, [wsA, alice])).rows[0].role === "owner");
+ok("slug generated safely", /^vargas-studio-[a-z0-9]{6}$/.test((await q(`select slug from workspaces where id=$1`, [wsA])).rows[0].slug));
+await denied("anonymous create_workspace", () => as(null, () => q(`select create_workspace('x')`)));
+await denied("empty workspace name", () => as(alice, () => q(`select create_workspace('   ')`)));
+await q(`insert into workspace_members values ($1,$2,'viewer')`, [wsA, carol]);
+
+console.log("Workspace isolation");
+ok("alice sees only her workspace", (await as(alice, () => q(`select id from workspaces`))).rows.length === 1);
+ok("bob cannot read alice's workspace", (await as(bob, () => q(`select id from workspaces where id=$1`, [wsA]))).rows.length === 0);
+ok("bob cannot see alice's membership", (await as(bob, () => q(`select * from workspace_members where workspace_id=$1`, [wsA]))).rows.length === 0);
+ok("bob cannot read alice's profile", (await as(bob, () => q(`select id from profiles where id=$1`, [alice]))).rows.length === 0);
+ok("co-members can read each other's profile", (await as(carol, () => q(`select id from profiles where id=$1`, [alice]))).rows.length === 1);
+await denied("client inserts workspace directly", () => as(bob, () => q(`insert into workspaces (name, slug) values ('evil','evil')`)));
+await denied("bob adds himself to alice's workspace", () => as(bob, () => q(`insert into workspace_members values ($1,$2,'owner')`, [wsA, bob])));
+await denied("viewer promotes herself", () => as(carol, () => q(`update workspace_members set role='owner' where user_id=$1`, [carol])));
+await denied("owner edits own plan", () => as(alice, () => q(`update workspaces set plan='business_plus' where id=$1`, [wsA])));
+ok("owner can rename workspace", (await as(alice, () => q(`update workspaces set name='Renamed' where id=$1 returning id`, [wsA]))).rows.length === 1);
+ok("bob cannot rename alice's workspace", (await as(bob, () => q(`update workspaces set name='pwn' where id=$1 returning id`, [wsA]))).rows.length === 0);
+ok("viewer cannot rename workspace", (await as(carol, () => q(`update workspaces set name='pwn' where id=$1 returning id`, [wsA]))).rows.length === 0);
+
+console.log("Tenant data");
+const brandA = await as(alice, async () => (await q(`insert into brands (workspace_id, name) values ($1,'Aurea') returning id`, [wsA])).rows[0].id);
+const brandB = await as(bob, async () => (await q(`insert into brands (workspace_id, name) values ($1,'BobBrand') returning id`, [wsB])).rows[0].id);
+ok("member reads own brand", (await as(carol, () => q(`select id from brands where id=$1`, [brandA]))).rows.length === 1);
+ok("outsider cannot read brand", (await as(bob, () => q(`select id from brands where id=$1`, [brandA]))).rows.length === 0);
+await denied("outsider inserts brand into foreign workspace", () => as(bob, () => q(`insert into brands (workspace_id, name) values ($1,'x')`, [wsA])));
+await denied("viewer inserts brand", () => as(carol, () => q(`insert into brands (workspace_id, name) values ($1,'x')`, [wsA])));
+ok("outsider cannot update brand", (await as(bob, () => q(`update brands set name='pwn' where id=$1 returning id`, [brandA]))).rows.length === 0);
+ok("outsider cannot delete brand", (await as(bob, () => q(`delete from brands where id=$1 returning id`, [brandA]))).rows.length === 0);
+ok("viewer cannot delete brand", (await as(carol, () => q(`delete from brands where id=$1 returning id`, [brandA]))).rows.length === 0);
+await denied("moving brand to another workspace", () => as(alice, () => q(`update brands set workspace_id=$1 where id=$2`, [wsB, brandA])));
+await denied("campaign in own workspace pointing at foreign brand", () =>
+  as(bob, () => q(`insert into campaigns (workspace_id, brand_id, name) values ($1,$2,'x')`, [wsB, brandA])));
+await denied("campaign with end before start", () =>
+  as(alice, () => q(`insert into campaigns (workspace_id, brand_id, name, start_date, end_date) values ($1,$2,'x','2026-02-01','2026-01-01')`, [wsA, brandA])));
+const camp = await as(alice, async () => (await q(`insert into campaigns (workspace_id, brand_id, name) values ($1,$2,'Winter') returning id`, [wsA, brandA])).rows[0].id);
+const design = await as(alice, async () => (await q(`insert into designs (workspace_id, brand_id, title, format, canvas_width, canvas_height, document) values ($1,$2,'D','instagram-post',1080,1080,'{}') returning id`, [wsA, brandA])).rows[0].id);
+await denied("content item linking foreign campaign", () =>
+  as(bob, () => q(`insert into content_items (workspace_id, brand_id, campaign_id, platform) values ($1,$2,$3,'instagram')`, [wsB, brandB, camp])));
+await denied("content item linking foreign design", () =>
+  as(bob, () => q(`insert into content_items (workspace_id, brand_id, design_id, platform) values ($1,$2,$3,'instagram')`, [wsB, brandB, design])));
+ok("editor-level insert of valid content item", (await as(alice, () => q(`insert into content_items (workspace_id, brand_id, campaign_id, design_id, platform) values ($1,$2,$3,$4,'instagram') returning id`, [wsA, brandA, camp, design]))).rows.length === 1);
+await denied("invalid canvas size", () => as(alice, () => q(`insert into designs (workspace_id, title, format, canvas_width, canvas_height, document) values ($1,'x','f',0,10,'{}')`, [wsA])));
+
+console.log("Server-only tables");
+await denied("client writes usage_events", () => as(alice, () => q(`insert into usage_events (workspace_id, event_type) values ($1,'design')`, [wsA])));
+await denied("client writes ai_generations", () => as(alice, () => q(`insert into ai_generations (workspace_id, generation_type) values ($1,'caption')`, [wsA])));
+await q(`insert into usage_events (workspace_id, event_type) values ($1,'design')`, [wsA]); // service role / superuser
+ok("member reads own usage", (await as(alice, () => q(`select * from usage_events`))).rows.length === 1);
+ok("outsider reads no usage", (await as(bob, () => q(`select * from usage_events`))).rows.length === 0);
+
+console.log("Profiles");
+ok("user updates own profile", (await as(alice, () => q(`update profiles set full_name='Alice V' where id=$1 returning id`, [alice]))).rows.length === 1);
+ok("user cannot update others' profile", (await as(carol, () => q(`update profiles set full_name='pwn' where id=$1 returning id`, [alice]))).rows.length === 0);
+await denied("invalid language", () => as(alice, () => q(`update profiles set preferred_language='xx' where id=$1`, [alice])));
+await denied("anon-ish (no uid) reads nothing sensitive via insert", () => as(null, () => q(`insert into brands (workspace_id, name) values ($1,'x')`, [wsA])));
+ok("no uid sees no workspaces", (await as(null, () => q(`select id from workspaces`))).rows.length === 0);
+
+console.log("RLS enabled on every public table");
+const unprotected = (await q(`select relname from pg_class c join pg_namespace n on n.oid=c.relnamespace where n.nspname='public' and c.relkind='r' and not c.relrowsecurity`)).rows;
+ok(`all tables protected (${unprotected.map((r) => r.relname).join(",") || "none unprotected"})`, unprotected.length === 0);
+
+console.log(`\n${passed} checks passed`);

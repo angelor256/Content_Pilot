@@ -16,10 +16,12 @@ interface Props {
   brands: Brand[];
   user: UserInfo;
   workspace: WorkspaceInfo;
+  /** true when a real signed-in account is in use (vs. the no-login demo). */
+  live: boolean;
   children: React.ReactNode;
 }
 
-export function AppShell({ brands, user, workspace, children }: Props) {
+export function AppShell({ brands, user, workspace, live, children }: Props) {
   const [drawer, setDrawer] = useState(false);
   const pathname = usePathname();
 
@@ -45,7 +47,7 @@ export function AppShell({ brands, user, workspace, children }: Props) {
 
       {/* Desktop sidebar */}
       <aside className="fixed inset-y-0 left-0 z-20 hidden w-[272px] lg:block">
-        <Sidebar user={user} workspace={workspace} />
+        <Sidebar user={user} workspace={workspace} live={live} />
       </aside>
 
       {/* Mobile drawer */}
@@ -72,7 +74,7 @@ export function AppShell({ brands, user, workspace, children }: Props) {
           >
             <X className="size-5" aria-hidden />
           </button>
-          <Sidebar user={user} workspace={workspace} onNavigate={() => setDrawer(false)} />
+          <Sidebar user={user} workspace={workspace} live={live} onNavigate={() => setDrawer(false)} />
         </aside>
       </div>
 
@@ -91,7 +93,7 @@ export function AppShell({ brands, user, workspace, children }: Props) {
               <Logo tone="dark" />
             </Link>
             <div className="ml-auto flex items-center gap-2 lg:ml-0 lg:flex-1">
-              <DemoPill />
+              <DemoPill live={live} />
               <div className="ml-auto hidden sm:block">
                 <LinkButton href="/content-studio" size="md">
                   <Plus className="size-4" aria-hidden /> Create
