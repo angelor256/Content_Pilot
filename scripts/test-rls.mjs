@@ -14,7 +14,17 @@ await db.exec(`
   grant usage on schema auth, public to anon, authenticated;
   grant execute on function auth.uid() to anon, authenticated;
 `);
-await db.exec(readFileSync(new URL("../supabase/migrations/0001_init.sql", import.meta.url), "utf8"));
+// Minimal stand-in for Supabase's storage schema (tables are owned by Supabase in production).
+await db.exec(`
+  create schema storage;
+  create table storage.buckets (id text primary key, name text, public boolean default false, file_size_limit bigint, allowed_mime_types text[]);
+  create table storage.objects (id uuid primary key default gen_random_uuid(), bucket_id text references storage.buckets(id), name text, owner uuid);
+  alter table storage.objects enable row level security;
+  grant usage on schema storage to authenticated;
+  grant select, insert, update, delete on storage.objects to authenticated;
+`);
+for (const f of ["0001_init.sql", "0002_brand_studio.sql"])
+  await db.exec(readFileSync(new URL(`../supabase/migrations/${f}`, import.meta.url), "utf8"));
 
 let passed = 0;
 const as = async (uid, fn) => {
@@ -37,6 +47,7 @@ const mk = async (email, name) =>
 const alice = await mk("a@x.io", "Alice");
 const bob = await mk("b@x.io", "Bob");
 const carol = await mk("c@x.io", "Carol"); // viewer in Alice's workspace
+const dave = await mk("d@x.io", "Dave"); // editor in Alice's workspace
 
 console.log("Profiles & workspaces");
 ok("signup trigger creates profile with language", (await q(`select preferred_language l, full_name n from profiles where id=$1`, [alice])).rows[0].l === "es");
@@ -47,6 +58,7 @@ ok("slug generated safely", /^vargas-studio-[a-z0-9]{6}$/.test((await q(`select 
 await denied("anonymous create_workspace", () => as(null, () => q(`select create_workspace('x')`)));
 await denied("empty workspace name", () => as(alice, () => q(`select create_workspace('   ')`)));
 await q(`insert into workspace_members values ($1,$2,'viewer')`, [wsA, carol]);
+await q(`insert into workspace_members values ($1,$2,'editor')`, [wsA, dave]);
 
 console.log("Workspace isolation");
 ok("alice sees only her workspace", (await as(alice, () => q(`select id from workspaces`))).rows.length === 1);
@@ -85,6 +97,38 @@ await denied("content item linking foreign design", () =>
   as(bob, () => q(`insert into content_items (workspace_id, brand_id, design_id, platform) values ($1,$2,$3,'instagram')`, [wsB, brandB, design])));
 ok("editor-level insert of valid content item", (await as(alice, () => q(`insert into content_items (workspace_id, brand_id, campaign_id, design_id, platform) values ($1,$2,$3,$4,'instagram') returning id`, [wsA, brandA, camp, design]))).rows.length === 1);
 await denied("invalid canvas size", () => as(alice, () => q(`insert into designs (workspace_id, title, format, canvas_width, canvas_height, document) values ($1,'x','f',0,10,'{}')`, [wsA])));
+
+console.log("Brand Studio (0002)");
+ok("editor can create a brand", (await as(dave, () => q(`insert into brands (workspace_id, name, industry, tone_of_voice, colors) values ($1,'Editor brand','beauty','["Elegant"]','{"primary":"#112233"}') returning id`, [wsA]))).rows.length === 1);
+await denied("editor cannot delete a brand (owner/admin only)", async () => {
+  const r = await as(dave, () => q(`delete from brands where name='Editor brand' returning id`));
+  if (r.rows.length === 0) throw new Error("violates: row-level security (0 rows deleted)");
+});
+ok("owner can delete a brand", (await as(alice, () => q(`delete from brands where name='Editor brand' returning id`))).rows.length === 1);
+await denied("unknown industry", () => as(alice, () => q(`update brands set industry='crypto' where id=$1`, [brandA])));
+await denied("more than 4 voice traits", () => as(alice, () => q(`update brands set tone_of_voice='["a","b","c","d","e"]' where id=$1`, [brandA])));
+await denied("oversized description", () => as(alice, () => q(`update brands set description=$2 where id=$1`, [brandA, "x".repeat(1001)])));
+ok("owner saves full brand profile", (await as(alice, () => q(`update brands set tagline='Quiet luxury', website='https://a.io', social_links='{"instagram":"@a"}', visual_style='warm', voice_notes='n', typography='{"heading":"Fraunces"}' where id=$1 returning id`, [brandA]))).rows.length === 1);
+await denied("brand cap (5 per workspace)", async () => {
+  for (let i = 0; i < 6; i++) await as(alice, () => q(`insert into brands (workspace_id, name) values ($1,$2)`, [wsA, "cap" + i]));
+});
+await q(`delete from brands where name like 'cap%'`);
+
+console.log("Storage (brand-assets bucket)");
+const path = (ws, br, f = "11111111-1111-1111-1111-111111111111.png") => `${ws}/${br}/${f}`;
+const putObj = (uid, name) => as(uid, () => q(`insert into storage.objects (bucket_id, name) values ('brand-assets', $1)`, [name]));
+ok("bucket is private with size & type limits", (await q(`select public, file_size_limit, allowed_mime_types from storage.buckets where id='brand-assets'`)).rows[0].public === false);
+ok("editor uploads into own workspace", (await putObj(dave, path(wsA, brandA)), true));
+await denied("outsider uploads into another workspace", () => putObj(bob, path(wsA, brandA, "22222222-2222-2222-2222-222222222222.png")));
+await denied("viewer uploads", () => putObj(carol, path(wsA, brandA, "33333333-3333-3333-3333-333333333333.png")));
+await denied("path outside workspace/brand/file shape", () => putObj(alice, `${wsA}/loose.png`));
+await denied("disallowed extension in path", () => putObj(alice, path(wsA, brandA, "evil.svg")));
+await denied("non-uuid first folder", () => putObj(alice, path("not-a-uuid", brandA)));
+ok("member reads workspace file", (await as(carol, () => q(`select id from storage.objects where bucket_id='brand-assets'`))).rows.length === 1);
+ok("outsider sees no files", (await as(bob, () => q(`select id from storage.objects where bucket_id='brand-assets'`))).rows.length === 0);
+ok("outsider cannot delete files", (await as(bob, () => q(`delete from storage.objects where bucket_id='brand-assets' returning id`))).rows.length === 0);
+ok("viewer cannot delete files", (await as(carol, () => q(`delete from storage.objects where bucket_id='brand-assets' returning id`))).rows.length === 0);
+ok("editor deletes files", (await as(dave, () => q(`delete from storage.objects where bucket_id='brand-assets' returning id`))).rows.length === 1);
 
 console.log("Server-only tables");
 await denied("client writes usage_events", () => as(alice, () => q(`insert into usage_events (workspace_id, event_type) values ($1,'design')`, [wsA])));

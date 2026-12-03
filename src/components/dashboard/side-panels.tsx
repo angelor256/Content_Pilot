@@ -96,10 +96,12 @@ export function StatsPanel({ stats }: { stats: DashboardStats }) {
     <section aria-labelledby="stats-h" className="rounded-[var(--radius-lg)] bg-paper p-5 ring-1 ring-line">
       <div className="mb-5 flex items-center justify-between">
         <h2 id="stats-h" className="font-display text-xl text-navy">This month</h2>
-        <span className={cn("inline-flex items-center gap-1 text-xs font-medium", up ? "text-ok" : "text-coral-deep")}>
-          <TrendingUp className={cn("size-3.5", !up && "rotate-180")} aria-hidden />
-          {up ? "+" : ""}{stats.designsDelta}% designs
-        </span>
+        {stats.designsDelta !== 0 && (
+          <span className={cn("inline-flex items-center gap-1 text-xs font-medium", up ? "text-ok" : "text-coral-deep")}>
+            <TrendingUp className={cn("size-3.5", !up && "rotate-180")} aria-hidden />
+            {up ? "+" : ""}{stats.designsDelta}% designs
+          </span>
+        )}
       </div>
       <dl className="mb-6 grid grid-cols-3 gap-2">
         {[

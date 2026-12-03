@@ -1,11 +1,11 @@
 import Link from "next/link";
 import { PostPreview } from "@/components/art/post-preview";
 import { Logo } from "@/components/ui/misc";
-import { getDashboardData } from "@/lib/data/repository";
+import { getBrand, getDashboardData } from "@/lib/data/repository";
 
 /** Split-screen frame shared by login, signup and onboarding. Preview art is decorative sample imagery. */
 export function AuthShell({ title, subtitle, children }: { title: string; subtitle: string; children: React.ReactNode }) {
-  const data = getDashboardData("aurea");
+  const data = getDashboardData(getBrand("aurea"));
   const picks = data.designs.slice(0, 3);
   return (
     <div className="grid min-h-dvh lg:grid-cols-[1fr_1.05fr]">

@@ -5,19 +5,51 @@ import type { Brand } from "@/lib/types";
 
 const STORAGE_KEY = "contentpilot.activeBrand";
 
+/** Stand-in so components always have a brand object when a real workspace has none yet. */
+export const NO_BRAND: Brand = {
+  id: "none",
+  name: "No brand yet",
+  initials: "+",
+  industry: "other",
+  industryLabel: "Create your first brand",
+  location: "",
+  tagline: "",
+  voice: [],
+  colors: { primary: "#17243A", secondary: "#EDE7DE", accent: "#E58C80", surface: "#F6F2EB", ink: "#17243A" },
+  headingStyle: "serif",
+  fonts: { heading: "Fraunces", body: "Inter" },
+  profileCompletion: 0,
+  isDemo: false,
+};
+
 interface BrandCtx {
   brands: Brand[];
   active: Brand;
+  hasBrands: boolean;
   setActive: (id: string) => void;
+  /** Real account (vs. no-login demo). */
+  live: boolean;
+  workspaceId: string | null;
+  /** owner/admin/editor of the workspace. */
+  canEdit: boolean;
+  canDelete: boolean;
 }
 const Ctx = createContext<BrandCtx | null>(null);
+
+interface ProviderProps {
+  brands: Brand[];
+  live: boolean;
+  workspaceId: string | null;
+  role: string | null;
+  children: React.ReactNode;
+}
 
 /**
  * Holds the active brand. The selection is a per-browser UI preference
  * (localStorage) — it is NOT workspace data and is not synced anywhere.
  */
-export function BrandProvider({ brands, children }: { brands: Brand[]; children: React.ReactNode }) {
-  const [activeId, setActiveId] = useState(brands[0].id);
+export function BrandProvider({ brands, live, workspaceId, role, children }: ProviderProps) {
+  const [activeId, setActiveId] = useState(brands[0]?.id ?? NO_BRAND.id);
 
   useEffect(() => {
     try {
@@ -37,9 +69,18 @@ export function BrandProvider({ brands, children }: { brands: Brand[]; children:
     }
   }, []);
 
-  const value = useMemo(
-    () => ({ brands, active: brands.find((b) => b.id === activeId) ?? brands[0], setActive }),
-    [brands, activeId, setActive],
+  const value = useMemo<BrandCtx>(
+    () => ({
+      brands,
+      active: brands.find((b) => b.id === activeId) ?? brands[0] ?? NO_BRAND,
+      hasBrands: brands.length > 0,
+      setActive,
+      live,
+      workspaceId,
+      canEdit: live && (role === "owner" || role === "admin" || role === "editor"),
+      canDelete: live && (role === "owner" || role === "admin"),
+    }),
+    [brands, activeId, setActive, live, workspaceId, role],
   );
   return <Ctx.Provider value={value}>{children}</Ctx.Provider>;
 }

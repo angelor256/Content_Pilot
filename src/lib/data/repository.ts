@@ -42,7 +42,7 @@ function nextActionsFor(brand: Brand, scheduledCount: number): NextAction[] {
     {
       id: "brand",
       label: brand.profileCompletion >= 90 ? "Brand profile complete" : "Finish your brand profile",
-      hint: brand.profileCompletion >= 90 ? "AI uses it as context for everything." : `${brand.profileCompletion}% complete — add logo, fonts and imagery.`,
+      hint: brand.profileCompletion >= 90 ? "AI uses it as context for everything." : `${brand.profileCompletion}% complete — add the missing details in Brand Studio.`,
       href: "/brand-studio",
       done: brand.profileCompletion >= 90,
     },
@@ -63,8 +63,11 @@ function nextActionsFor(brand: Brand, scheduledCount: number): NextAction[] {
   ];
 }
 
-export function getDashboardData(brandId: string): DashboardData {
-  const brand = getBrand(brandId);
+/**
+ * Dashboard content for a brand. Designs, campaigns and schedule are still demo data keyed
+ * by the sample brand ids, so a real (persisted) brand correctly gets empty lists.
+ */
+export function getDashboardData(brand: Brand): DashboardData {
   const designs = demoDesigns
     .filter((d) => d.brandId === brand.id)
     .sort((a, b) => b.updatedAt.localeCompare(a.updatedAt));

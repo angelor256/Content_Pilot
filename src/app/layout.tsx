@@ -1,6 +1,10 @@
 import type { Metadata, Viewport } from "next";
 import "@fontsource-variable/inter";
 import "@fontsource-variable/fraunces";
+import "@fontsource-variable/playfair-display";
+import "@fontsource-variable/dm-sans";
+import "@fontsource-variable/space-grotesk";
+import "@fontsource-variable/cormorant";
 import "./globals.css";
 
 export const metadata: Metadata = {

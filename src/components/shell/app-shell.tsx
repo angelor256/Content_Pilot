@@ -9,6 +9,7 @@ import type { Brand, UserInfo, WorkspaceInfo } from "@/lib/types";
 import { LinkButton } from "@/components/ui/button";
 import { Logo } from "@/components/ui/misc";
 import { BrandProvider } from "./brand-context";
+import { NoBrandState } from "./no-brand-state";
 import { DemoPill } from "./demo-pill";
 import { Sidebar } from "./sidebar";
 
@@ -18,10 +19,11 @@ interface Props {
   workspace: WorkspaceInfo;
   /** true when a real signed-in account is in use (vs. the no-login demo). */
   live: boolean;
+  role: string | null;
   children: React.ReactNode;
 }
 
-export function AppShell({ brands, user, workspace, live, children }: Props) {
+export function AppShell({ brands, user, workspace, live, role, children }: Props) {
   const [drawer, setDrawer] = useState(false);
   const pathname = usePathname();
 
@@ -40,7 +42,7 @@ export function AppShell({ brands, user, workspace, live, children }: Props) {
   }, [drawer]);
 
   return (
-    <BrandProvider brands={brands}>
+    <BrandProvider brands={brands} live={live} workspaceId={live ? workspace.id : null} role={role}>
       <a href="#main" className="sr-only focus:not-sr-only focus:fixed focus:left-4 focus:top-4 focus:z-50 focus:rounded-md focus:bg-navy focus:px-3 focus:py-2 focus:text-sm focus:text-white">
         Skip to content
       </a>
@@ -110,7 +112,11 @@ export function AppShell({ brands, user, workspace, live, children }: Props) {
           </div>
         </header>
         <main id="main" tabIndex={-1} className="mx-auto max-w-[1320px] px-4 pb-24 pt-8 outline-none sm:px-6 lg:px-10 lg:pt-12">
-          {children}
+          {live && brands.length === 0 && !pathname.startsWith("/brand-studio") && !pathname.startsWith("/settings") ? (
+            <NoBrandState canCreate={role !== "viewer"} />
+          ) : (
+            children
+          )}
         </main>
       </div>
     </BrandProvider>

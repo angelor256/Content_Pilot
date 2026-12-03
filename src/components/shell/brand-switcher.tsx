@@ -1,13 +1,14 @@
 "use client";
 
-import { Check, ChevronsUpDown } from "lucide-react";
+import { Check, ChevronsUpDown, Plus } from "lucide-react";
+import Link from "next/link";
 import { useEffect, useId, useRef, useState } from "react";
 import { cn } from "@/lib/cn";
 import { BrandAvatar } from "./brand-avatar";
 import { useBrand } from "./brand-context";
 
 export function BrandSwitcher({ onSelect }: { onSelect?: () => void }) {
-  const { brands, active, setActive } = useBrand();
+  const { brands, active, setActive, hasBrands, live, canEdit } = useBrand();
   const [open, setOpen] = useState(false);
   const root = useRef<HTMLDivElement>(null);
   const trigger = useRef<HTMLButtonElement>(null);
@@ -36,6 +37,22 @@ export function BrandSwitcher({ onSelect }: { onSelect?: () => void }) {
     else if (e.key === "ArrowUp") { e.preventDefault(); items[(i - 1 + items.length) % items.length]?.focus(); }
     else if (e.key === "Tab") setOpen(false);
   };
+
+  if (!hasBrands) {
+    return (
+      <Link
+        href="/brand-studio/new"
+        onClick={onSelect}
+        className="flex w-full items-center gap-3 rounded-[var(--radius-lg)] bg-coral/15 p-2.5 text-left ring-1 ring-coral/30 transition-colors hover:bg-coral/25"
+      >
+        <span aria-hidden className="inline-flex size-9 items-center justify-center rounded-[var(--radius-md)] bg-coral text-navy-900"><Plus className="size-4" /></span>
+        <span className="min-w-0">
+          <span className="block text-[10px] font-semibold uppercase tracking-[0.14em] text-coral">Get started</span>
+          <span className="block truncate text-sm font-medium text-white">Create your brand</span>
+        </span>
+      </Link>
+    );
+  }
 
   return (
     <div ref={root} className="relative">
@@ -91,9 +108,18 @@ export function BrandSwitcher({ onSelect }: { onSelect?: () => void }) {
               </button>
             );
           })}
-          <p className="px-2 pb-1 pt-2 text-[11px] leading-snug text-ink-muted">
-            Sample brands. Creating and editing brands arrives with Brand Studio (Phase 3).
-          </p>
+          {live ? (
+            canEdit && brands.length < 5 && (
+              <Link href="/brand-studio/new" onClick={() => { setOpen(false); onSelect?.(); }} className="mt-1 flex w-full items-center gap-3 rounded-[var(--radius-md)] border-t border-line p-2 pt-3 text-sm font-medium text-navy hover:bg-sand-soft">
+                <span aria-hidden className="inline-flex size-8 items-center justify-center rounded-[var(--radius-sm)] bg-sand text-navy"><Plus className="size-4" /></span>
+                New brand
+              </Link>
+            )
+          ) : (
+            <p className="px-2 pb-1 pt-2 text-[11px] leading-snug text-ink-muted">
+              Sample brands. Sign in to an account to create your own.
+            </p>
+          )}
         </div>
       )}
     </div>

@@ -4,7 +4,7 @@
 |---|---|---|
 | 1 | Foundation, design system, shell, dashboard (demo data) | **Done** |
 | 2 | Supabase, auth, profiles, workspaces, protected routes | **Done in code** — awaiting a live Supabase project to verify end to end |
-| 3 | Brand Studio + persistence | |
+| 3 | Brand Studio + persistence | **Done in code** — needs `0002` applied and a live pass (see checklist) |
 | 4 | Content Studio (Konva), templates, export | |
 | 5 | AI: copywriter, campaigns, images, usage tracking | |
 | 6 | Campaign Planner | |
@@ -40,3 +40,20 @@
 - Settings: save name/language; owner can rename workspace; a viewer cannot.
 - Second account cannot see the first account's workspace (check in the Table editor / API).
 - Wrong password shows a generic error; `?next=//evil.com` stays on this site.
+
+## Phase 3 test checklist (needs migration 0002 applied)
+- Brand Studio with no brands shows "Create your first brand"; creating one lands in the editor.
+- Edit name, industry, colors, typography, voice; live preview updates; **Save** shows "Brand saved"; reload keeps changes; bad input (e.g. website `javascript:x`) shows a field error.
+- Upload a logo (PNG/JPG/WebP ≤ 5 MB): appears in the preview, sidebar avatar area/dashboard card. A 6 MB file or a PDF is rejected with a clear message.
+- Asset library: upload several images with different types, filter tabs, delete one (two-step), "Use as logo" on a logo asset.
+- Brand switcher lists real brands; "New brand" appears; 6th brand is refused.
+- Dashboard shows the real brand with empty states (no fake designs/campaigns).
+- Second account (other workspace) cannot see your brands or open your asset URLs. A viewer-role member sees the studio read-only and cannot delete.
+- Only owner/admin sees "Delete brand"; deleting removes the brand and its files.
+
+## Known limitations (Phase 3)
+- Live Brand Studio flows were NOT exercised against a real Supabase project from the build environment (database rules are covered by `test:rls`; UI was verified in demo/read-only mode). Treat the checklist above as required before relying on it.
+- Signed image URLs expire after 1 hour; a long-open tab may need a reload to show images again.
+- Typography is a curated set of 6 self-hosted pairings, not arbitrary fonts.
+- No image cropping/optimisation, no drag-to-reorder, no brand import.
+- Brand deletion removes files first and the row second; an interrupted delete can leave orphaned files.

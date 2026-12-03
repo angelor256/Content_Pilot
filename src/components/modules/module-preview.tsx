@@ -18,7 +18,7 @@ export function ModulePreview({ href }: { href: string }) {
   const item = NAV_ITEMS.find((n) => n.href === href)!;
   const copy = MODULE_FEATURES[href];
   const { active } = useBrand();
-  const designs = useMemo(() => getDashboardData(active.id).designs.slice(0, 3), [active.id]);
+  const designs = useMemo(() => getDashboardData(active).designs.slice(0, 3), [active]);
   const Icon = item.icon;
 
   return (

@@ -1,15 +1,5 @@
 /** Roadmap copy for modules that are not built yet (Phase 1 ships the shell only). */
 export const MODULE_FEATURES: Record<string, { headline: string; features: string[] }> = {
-  "/brand-studio": {
-    headline: "Teach ContentPilot who you are — once.",
-    features: [
-      "Business profile, audience, products and services",
-      "Logo, color palette and typography with a live brand preview",
-      "Brand voice: Professional, Friendly, Playful, Elegant and more",
-      "Asset library for logos, product photos and backgrounds",
-      "Becomes the context for every caption, design and campaign",
-    ],
-  },
   "/content-studio": {
     headline: "Design like a pro, without design experience.",
     features: [

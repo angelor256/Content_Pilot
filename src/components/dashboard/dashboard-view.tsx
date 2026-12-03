@@ -1,5 +1,6 @@
 "use client";
 
+import Link from "next/link";
 import { useMemo } from "react";
 import { useBrand } from "@/components/shell/brand-context";
 import { getDashboardData } from "@/lib/data/repository";
@@ -13,7 +14,7 @@ import { Suggestions } from "./suggestions";
 
 export function DashboardView({ firstName }: { firstName: string }) {
   const { active } = useBrand();
-  const data = useMemo(() => getDashboardData(active.id), [active.id]);
+  const data = useMemo(() => getDashboardData(active), [active]);
   const weekCount = data.upcoming.length;
 
   return (
@@ -41,10 +42,14 @@ export function DashboardView({ firstName }: { firstName: string }) {
               ))}
             </div>
           </div>
-          <p className="mb-4 text-sm italic leading-snug text-ink-soft">“{data.brand.tagline}”</p>
-          <div className="flex flex-wrap gap-1.5">
-            {data.brand.voice.map((v) => <Badge key={v} tone="neutral">{v}</Badge>)}
-          </div>
+          {data.brand.tagline && <p className="mb-4 text-sm italic leading-snug text-ink-soft">“{data.brand.tagline}”</p>}
+          {data.brand.voice.length > 0 ? (
+            <div className="flex flex-wrap gap-1.5">
+              {data.brand.voice.map((v) => <Badge key={v} tone="neutral">{v}</Badge>)}
+            </div>
+          ) : (
+            <Link href="/brand-studio" className="text-sm font-medium text-navy underline underline-offset-4">Add your brand voice →</Link>
+          )}
         </div>
       </header>
 

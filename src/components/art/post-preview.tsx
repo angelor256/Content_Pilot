@@ -1,5 +1,6 @@
 import { cn } from "@/lib/cn";
 import { FORMAT_RATIO } from "@/lib/format";
+import { cssFontFamily } from "@/lib/brand/constants";
 import type { Brand, DesignFormat, PreviewSpec } from "@/lib/types";
 import { Scene, type ScenePalette } from "./scenes";
 
@@ -42,7 +43,8 @@ export function PostPreview({ spec, brand, format = "instagram-post", compact = 
   const tall = format === "instagram-story";
   const k = tall ? 1.22 : wide ? 0.72 : 1;
   const layout = wide && spec.layout === "overlay" ? "editorial" : spec.layout;
-  const display = brand.headingStyle === "serif" ? "font-display" : "font-sans font-extrabold tracking-tight";
+  const display = "tracking-tight";
+  const headingFont = cssFontFamily(brand.fonts.heading);
   const serifWeight = brand.headingStyle === "serif" ? 500 : 800;
 
   const wrapper = {
@@ -77,7 +79,7 @@ export function PostPreview({ spec, brand, format = "instagram-post", compact = 
           <Eyebrow color={tc} />
           <p
             className={cn("mt-[1.6cqw] leading-[1.03]", display)}
-            style={{ color: tc, fontSize: `${6.6 * k + 0.6}cqw`, fontWeight: serifWeight }}
+            style={{ color: tc, fontFamily: headingFont, fontSize: `${6.6 * k + 0.6}cqw`, fontWeight: serifWeight }}
           >
             {spec.headline}
           </p>
@@ -95,7 +97,7 @@ export function PostPreview({ spec, brand, format = "instagram-post", compact = 
         <Eyebrow color={tc} />
         <p
           className={cn("mt-[1.6cqw] leading-[1.05]", display)}
-          style={{ color: tc, fontSize: `${6 * k + 0.4}cqw`, fontWeight: serifWeight }}
+          style={{ color: tc, fontFamily: headingFont, fontSize: `${6 * k + 0.4}cqw`, fontWeight: serifWeight }}
         >
           {spec.headline}
         </p>
@@ -130,7 +132,7 @@ export function PostPreview({ spec, brand, format = "instagram-post", compact = 
         <Eyebrow color={tc} />
         <p
           className={cn("mt-[1.6cqw] leading-[1.02]", display)}
-          style={{ color: tc, fontSize: `${8.4 * k + 0.4}cqw`, fontWeight: serifWeight }}
+          style={{ color: tc, fontFamily: headingFont, fontSize: `${8.4 * k + 0.4}cqw`, fontWeight: serifWeight }}
         >
           {spec.headline}
         </p>

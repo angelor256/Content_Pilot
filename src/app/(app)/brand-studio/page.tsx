@@ -1,8 +1,8 @@
 import type { Metadata } from "next";
-import { ModulePreview } from "@/components/modules/module-preview";
+import { BrandStudio } from "@/components/brand-studio/brand-studio";
 
 export const metadata: Metadata = { title: "Brand Studio" };
 
-export default function Page() {
-  return <ModulePreview href="/brand-studio" />;
+export default function BrandStudioPage() {
+  return <BrandStudio />;
 }

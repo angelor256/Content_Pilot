@@ -34,6 +34,8 @@ export interface BrandColors {
   ink: string;
 }
 
+export type VisualStyle = "minimal" | "warm" | "bold" | "playful" | "luxury" | "natural";
+
 export interface Brand {
   id: string;
   name: string;
@@ -49,6 +51,19 @@ export interface Brand {
   fonts: { heading: string; body: string };
   /** 0–100, share of the brand profile that is filled in. */
   profileCompletion: number;
+  // Fields below are filled for real (persisted) brands; demo brands may omit them.
+  description?: string;
+  audience?: string;
+  website?: string;
+  social?: { instagram?: string; facebook?: string };
+  productsServices?: string;
+  visualStyle?: VisualStyle;
+  voiceNotes?: string;
+  extraColors?: string[];
+  /** Short-lived signed URL for the logo (private Storage). */
+  logoUrl?: string;
+  /** true for sample brands that are not stored in the database. */
+  isDemo?: boolean;
 }
 
 export type Platform = "instagram" | "facebook";
