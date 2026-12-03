@@ -23,7 +23,7 @@ await db.exec(`
   grant usage on schema storage to authenticated;
   grant select, insert, update, delete on storage.objects to authenticated;
 `);
-for (const f of ["0001_init.sql", "0002_brand_studio.sql"])
+for (const f of ["0001_init.sql", "0002_brand_studio.sql", "0003_content_studio.sql"])
   await db.exec(readFileSync(new URL(`../supabase/migrations/${f}`, import.meta.url), "utf8"));
 
 let passed = 0;
@@ -129,6 +129,34 @@ ok("outsider sees no files", (await as(bob, () => q(`select id from storage.obje
 ok("outsider cannot delete files", (await as(bob, () => q(`delete from storage.objects where bucket_id='brand-assets' returning id`))).rows.length === 0);
 ok("viewer cannot delete files", (await as(carol, () => q(`delete from storage.objects where bucket_id='brand-assets' returning id`))).rows.length === 0);
 ok("editor deletes files", (await as(dave, () => q(`delete from storage.objects where bucket_id='brand-assets' returning id`))).rows.length === 1);
+
+console.log("Designs (0003)");
+const insDesign = (uid, ws, over = {}) => as(uid, () => q(
+  `insert into designs (workspace_id, brand_id, title, format, canvas_width, canvas_height, document) values ($1,$2,'T',$3,$4,$5,$6) returning id`,
+  [ws, over.brand ?? null, over.format ?? "instagram-post", over.w ?? 1080, over.h ?? 1080, over.doc ?? '{"elements":[]}']));
+ok("editor saves a design with a brand", (await insDesign(dave, wsA, { brand: brandA })).rows.length === 1);
+ok("custom canvas format allowed", (await insDesign(alice, wsA, { format: "custom", w: 800, h: 1200 })).rows.length === 1);
+await denied("unknown format", () => insDesign(alice, wsA, { format: "tiktok" }));
+await denied("canvas larger than 4096", () => insDesign(alice, wsA, { w: 5000 }));
+await denied("document that is not an object", () => insDesign(alice, wsA, { doc: "[1,2]" }));
+await denied("oversized document (>500 KB)", () => insDesign(alice, wsA, { doc: JSON.stringify({ blob: "x".repeat(500_001) }) }));
+await denied("viewer saves a design", () => insDesign(carol, wsA));
+await denied("outsider saves into another workspace", () => insDesign(bob, wsA));
+await denied("design pointing at a foreign brand", () => insDesign(bob, wsB, { brand: brandA }));
+ok("outsider cannot read designs", (await as(bob, () => q(`select id from designs where workspace_id=$1`, [wsA]))).rows.length === 0);
+ok("viewer can read designs", (await as(carol, () => q(`select id from designs where workspace_id=$1`, [wsA]))).rows.length >= 2);
+ok("viewer cannot delete a design", (await as(carol, () => q(`delete from designs where workspace_id=$1 returning id`, [wsA]))).rows.length === 0);
+ok("brand deletion keeps designs (brand becomes null)", await (async () => {
+  const b = (await q(`insert into brands (workspace_id, name) values ($1,'Temp') returning id`, [wsA])).rows[0].id;
+  const d = (await insDesign(alice, wsA, { brand: b })).rows[0].id;
+  await as(alice, () => q(`delete from brands where id=$1`, [b]));
+  return (await q(`select brand_id from designs where id=$1`, [d])).rows[0].brand_id === null;
+})());
+await denied("design cap (500 per workspace)", async () => {
+  await q(`insert into designs (workspace_id, title, format, canvas_width, canvas_height, document)
+           select $1, 'bulk', 'custom', 100, 100, '{}' from generate_series(1, 600)`, [wsB]);
+});
+await q(`delete from designs where workspace_id=$1`, [wsB]);
 
 console.log("Server-only tables");
 await denied("client writes usage_events", () => as(alice, () => q(`insert into usage_events (workspace_id, event_type) values ($1,'design')`, [wsA])));
