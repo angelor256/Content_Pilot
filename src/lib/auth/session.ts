@@ -4,6 +4,7 @@ import { createClient } from "@/lib/supabase/server";
 import { isSupabaseConfigured } from "@/lib/supabase/config";
 import type { UserInfo, WorkspaceInfo } from "@/lib/types";
 import { getCurrentUser, getWorkspace } from "@/lib/data/repository";
+import { getAiUsage } from "@/lib/ai/queries";
 
 export type WorkspaceRole = "owner" | "admin" | "editor" | "viewer";
 
@@ -54,8 +55,10 @@ export const getSession = cache(async (): Promise<AppSession> => {
   const user: UserInfo = { fullName, firstName: fullName.split(/\s+/)[0], email, initials: initials(fullName) };
 
   const ws = memberRes.data?.workspaces as unknown as { id: string; name: string; plan: keyof typeof PLAN_LABEL } | null | undefined;
+  // Real AI usage for the month (empty until migration 0004 is applied).
+  const aiUsage = ws ? await getAiUsage(ws.id) : null;
   const workspace: WorkspaceInfo | null = ws
-    ? { id: ws.id, name: ws.name, plan: PLAN_LABEL[ws.plan] ?? "Free", isDemo: false, usage: [] }
+    ? { id: ws.id, name: ws.name, plan: PLAN_LABEL[ws.plan] ?? "Free", isDemo: false, usage: aiUsage ? [{ label: "AI text this month", used: aiUsage.used, limit: aiUsage.limit }] : [] }
     : null;
 
   return {

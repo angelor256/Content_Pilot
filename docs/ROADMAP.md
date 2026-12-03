@@ -6,7 +6,7 @@
 | 2 | Supabase, auth, profiles, workspaces, protected routes | **Done in code** — awaiting a live Supabase project to verify end to end |
 | 3 | Brand Studio + persistence | **Done in code** — needs `0002` applied and a live pass (see checklist) |
 | 4 | Content Studio (Konva), templates, export | **Done in code** — needs `0003` applied and a live pass (see checklist) |
-| 5 | AI: copywriter, campaigns, images, usage tracking | |
+| 5 | AI: copywriter, usage tracking (campaign AI → Phase 6, image generation → later) | **Done in code** — needs `0004` applied, `OPENAI_API_KEY` set and a live pass |
 | 6 | Campaign Planner | |
 | 7 | Calendar & library | |
 | 8 | Subscriptions & quotas | |
@@ -78,3 +78,21 @@
 - Signed image URLs last 1 hour; a long-open editor may need a reload before exporting new images. Exporting images relies on Storage CORS (Supabase allows it by default).
 - Carousel format is a single 4:5 slide; multi-slide carousels and AI-generated copy/images arrive in Phase 5+.
 - Templates feature no stock photography; add your own images on top.
+
+## Phase 5 test checklist (needs migration 0004 applied)
+- **Without** `OPENAI_API_KEY` (signed in): `/copywriter` shows the *Sample mode* banner; captions/ideas come back labelled "Sample — not written by AI"; Rewrite explains it needs real AI; the usage bar does not move; samples have no "Save draft".
+- **With** `OPENAI_API_KEY` set in Vercel and redeployed: banner is replaced by a usage bar; *Captions* returns 3 options in your brand voice and chosen language with hashtags; *Rewrite* applies each action (including translate); *Ideas* returns 6 ideas; each successful generation increments "AI text this month" in the sidebar and on the page.
+- Check outputs don't invent prices/dates (they should use `[placeholders]` unless you provided them).
+- **Copy** puts caption + hashtags on the clipboard; **Save draft** adds it to *Saved captions* (reload keeps it); delete removes it. Switching brand shows that brand's drafts.
+- **Write captions** on an idea pre-fills the Captions form; **Design it** opens the editor.
+- Failure paths: an invalid key shows "The AI provider rejected the server's API key… No credit was used" and the counter does not increase; 11 generations within a minute → "Wait a minute"; at the monthly limit → clear quota message.
+- Viewer-role member: sees the page, cannot generate, save or delete. Second workspace can't see your drafts or usage.
+- Public demo (no Supabase): always sample output, never calls OpenAI.
+
+## Known limitations (Phase 5)
+- Live generation was NOT exercised against OpenAI or a real Supabase project from the build environment: the database functions are covered by `test:rls` (97 checks), prompts/validation/provider error handling by unit tests with a mocked `fetch`, and the UI was driven in a real browser in sample mode only. The checklist is required before relying on it.
+- Output quality depends on the model and on how complete the brand profile is; AI can still get details wrong — always review before posting.
+- No streaming (a request returns when the full result is ready, up to 45 s), no per-user quota, no image generation, no AI inside the design editor yet, no campaign generation (Phase 6).
+- Quota counts generations (not tokens); a refunded credit applies only to provider failures, not to unsatisfying results.
+- Saved captions are drafts in `content_items`; they surface in the Content Library in Phase 7.
+- Plan limits are constants in SQL until the plans table arrives in Phase 8. Quota windows use the UTC calendar month.

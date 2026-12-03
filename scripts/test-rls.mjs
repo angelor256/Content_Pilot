@@ -23,7 +23,7 @@ await db.exec(`
   grant usage on schema storage to authenticated;
   grant select, insert, update, delete on storage.objects to authenticated;
 `);
-for (const f of ["0001_init.sql", "0002_brand_studio.sql", "0003_content_studio.sql"])
+for (const f of ["0001_init.sql", "0002_brand_studio.sql", "0003_content_studio.sql", "0004_ai_usage.sql"])
   await db.exec(readFileSync(new URL(`../supabase/migrations/${f}`, import.meta.url), "utf8"));
 
 let passed = 0;
@@ -157,6 +157,63 @@ await denied("design cap (500 per workspace)", async () => {
            select $1, 'bulk', 'custom', 100, 100, '{}' from generate_series(1, 600)`, [wsB]);
 });
 await q(`delete from designs where workspace_id=$1`, [wsB]);
+
+console.log("AI usage (0004)");
+const resv = (uid, ws, brand = null, kind = "caption") => as(uid, async () => (await q(`select reserve_ai_usage($1,$2,$3) r`, [ws, brand, kind])).rows[0].r);
+const r1 = await resv(dave, wsA, brandA);
+ok("editor reserves a credit", r1.ok === true && r1.used === 1 && r1.limit === 30);
+ok("viewer is refused", (await resv(carol, wsA)).reason === "forbidden");
+ok("outsider is refused", (await resv(bob, wsA)).reason === "forbidden");
+ok("anonymous is refused", (await resv(null, wsA)).reason === "forbidden");
+await denied("brand from another workspace", () => resv(dave, wsA, brandB));
+await denied("unknown kind", () => resv(dave, wsA, null, "image"));
+ok("members read the summary", (await as(carol, async () => (await q(`select ai_usage_summary($1) s`, [wsA])).rows[0].s)).used === 1);
+await denied("outsider reads the summary", () => as(bob, () => q(`select ai_usage_summary($1)`, [wsA])));
+ok("provider failure releases the credit", await (async () => {
+  const r = await resv(dave, wsA);
+  await as(dave, () => q(`select release_ai_usage($1)`, [r.event_id]));
+  return (await as(alice, async () => (await q(`select ai_usage_summary($1) s`, [wsA])).rows[0].s)).used === 1;
+})());
+ok("viewer cannot release someone's credit", await (async () => {
+  const r = await resv(dave, wsA);
+  await as(carol, () => q(`select release_ai_usage($1)`, [r.event_id]));
+  const used = (await as(alice, async () => (await q(`select ai_usage_summary($1) s`, [wsA])).rows[0].s)).used;
+  await as(dave, () => q(`select release_ai_usage($1)`, [r.event_id]));
+  return used === 2;
+})());
+ok("rate limit: 10 per minute", await (async () => {
+  let last;
+  for (let i = 0; i < 12; i++) last = await resv(alice, wsA);
+  return last.reason === "rate";
+})());
+await q(`update usage_events set created_at = now() - interval '5 minutes' where event_type='ai_text'`);
+ok("quota: free plan stops at 30", await (async () => {
+  await q(`insert into usage_events (workspace_id, event_type, created_at) select $1, 'ai_text', now() - interval '5 minutes' from generate_series(1, 40)`, [wsA]);
+  const r = await resv(alice, wsA);
+  return r.reason === "quota" && r.limit === 30;
+})());
+ok("paid plan raises the limit", await (async () => {
+  await q(`update workspaces set plan='business' where id=$1`, [wsA]);
+  const r = await resv(alice, wsA);
+  return r.ok === true && r.limit === 1000;
+})());
+await q(`delete from usage_events where event_type='ai_text'`); await q(`update workspaces set plan='free' where id=$1`, [wsA]);
+ok("editor logs a generation", (await as(dave, async () => { await q(`select log_ai_generation($1,$2,'caption','brief','{"a":1}','m','succeeded')`, [wsA, brandA]); return q(`select 1 from ai_generations where workspace_id=$1`, [wsA]); })).rows.length === 1);
+await denied("viewer logs a generation", () => as(carol, () => q(`select log_ai_generation($1,null,'caption','x','{}','m','succeeded')`, [wsA])));
+await denied("bad generation status", () => as(dave, () => q(`select log_ai_generation($1,null,'caption','x','{}','m','pending')`, [wsA])));
+ok("huge prompts and results are capped", await (async () => {
+  await as(dave, () => q(`select log_ai_generation($1,null,'caption',repeat('x',9000),jsonb_build_object('k',repeat('y',60000)),'m','succeeded')`, [wsA]));
+  const r = (await q(`select char_length(prompt) p, result from ai_generations order by created_at desc limit 1`)).rows[0];
+  return r.p === 4000 && r.result === null;
+})());
+ok("clients still cannot call functions as anon", await (async () => { try { await db.exec(`set role anon`); await q(`select reserve_ai_usage($1,null,'caption')`, [wsA]); return false; } catch { return true; } finally { await db.exec(`reset role`); } })());
+await q(`delete from ai_generations`);
+const draft = (uid, ws, brand, caption) => as(uid, () => q(`insert into content_items (workspace_id, brand_id, caption, platform) values ($1,$2,$3,'instagram') returning id`, [ws, brand, caption]));
+ok("editor saves a caption draft", (await draft(dave, wsA, brandA, "Hello")).rows.length === 1);
+await denied("caption over 5000 chars", () => draft(dave, wsA, brandA, "x".repeat(5001)));
+await denied("viewer saves a draft", () => draft(carol, wsA, brandA, "x"));
+await denied("draft cap (2000 per workspace)", () => q(`insert into content_items (workspace_id, brand_id, platform) select $1, $2, 'facebook' from generate_series(1, 2100)`, [wsA, brandA]));
+await q(`delete from content_items`); await q(`delete from usage_events where event_type='ai_text'`);
 
 console.log("Server-only tables");
 await denied("client writes usage_events", () => as(alice, () => q(`insert into usage_events (workspace_id, event_type) values ($1,'design')`, [wsA])));

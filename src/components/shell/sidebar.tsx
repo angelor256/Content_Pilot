@@ -53,7 +53,7 @@ export function Sidebar({ user, workspace, live, onNavigate }: { user: UserInfo;
             <span className="text-xs font-medium text-white">{workspace.plan} plan</span>
             {workspace.isDemo && <span className="rounded-full bg-coral/20 px-2 py-0.5 text-[10px] font-semibold uppercase tracking-wider text-coral">Demo</span>}
           </div>
-          {workspace.usage.length === 0 && <p className="text-[11px] leading-snug text-navy-300">Usage tracking arrives with plans in Phase 8.</p>}
+          {workspace.usage.length === 0 && <p className="text-[11px] leading-snug text-navy-300">Plan limits and billing arrive in Phase 8.</p>}
           <div className="space-y-2.5">
             {workspace.usage.map((u) => (
               <div key={u.label}>
@@ -61,7 +61,7 @@ export function Sidebar({ user, workspace, live, onNavigate }: { user: UserInfo;
                   <span>{u.label}</span>
                   <span className="tabular-nums">{u.used} / {u.limit}</span>
                 </div>
-                <ProgressBar value={(u.used / u.limit) * 100} label={`${u.label} used`} className="!bg-white/10 [&>div]:!bg-canvas" />
+                <ProgressBar value={u.limit > 0 ? (u.used / u.limit) * 100 : 0} label={`${u.label} used`} className="!bg-white/10 [&>div]:!bg-canvas" />
               </div>
             ))}
           </div>
