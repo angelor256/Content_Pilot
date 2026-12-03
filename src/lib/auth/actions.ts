@@ -65,8 +65,16 @@ export async function login(_: FormState, formData: FormData): Promise<FormState
 
   const supabase = await createClient();
   const { error } = await supabase.auth.signInWithPassword(parsed.data);
-  // Deliberately generic: don't reveal whether the email exists.
-  if (error) return { error: "That email and password don’t match. Please try again." };
+  if (error) {
+    console.error("[auth:login]", { status: error.status, code: error.code });
+    // Only reveal "not confirmed" (needed to unblock the user); everything else stays generic
+    // so the form can't be used to discover which emails have accounts.
+    if (error.code === "email_not_confirmed") {
+      return { error: "Please confirm your email first — open the link we sent you, then sign in." };
+    }
+    if (error.code === "over_request_rate_limit") return { error: "Too many attempts. Wait a few minutes and try again." };
+    return { error: "That email and password don’t match. Please try again." };
+  }
   redirect(safeNext(formData.get("next")));
 }
 
