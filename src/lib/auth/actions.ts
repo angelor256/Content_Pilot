@@ -41,6 +41,8 @@ function signupErrorMessage(error: { name?: string; status?: number; code?: stri
     case "signup_disabled":
     case "email_provider_disabled":
       return "New sign-ups are turned off for this project. Enable the Email provider in Supabase → Authentication → Providers.";
+    case "email_address_not_authorized":
+      return "Supabase’s built-in email service only sends to your own project team. Use the email you signed up to Supabase with, or configure a custom SMTP provider (Authentication → SMTP Settings).";
     case "email_address_invalid":
       return "That email address isn’t accepted. Try a different one.";
     case "validation_failed":
@@ -52,7 +54,8 @@ function signupErrorMessage(error: { name?: string; status?: number; code?: stri
   if (/database error/i.test(error.message ?? "")) {
     return "The account service couldn’t save your profile. Check the database setup (migration) in Supabase.";
   }
-  return "We couldn’t create your account. Please try again in a moment.";
+  const ref = [error.status, error.code].filter(Boolean).join(" ");
+  return `We couldn’t create your account${ref ? ` (error ${ref})` : ""}. Please try again in a moment.`;
 }
 
 export async function login(_: FormState, formData: FormData): Promise<FormState> {
