@@ -2,7 +2,7 @@
 
 import { useMemo } from "react";
 import { useBrand } from "@/components/shell/brand-context";
-import { getDashboardData, getCurrentUser } from "@/lib/data/repository";
+import { getDashboardData } from "@/lib/data/repository";
 import { Badge } from "@/components/ui/badge";
 import { ActiveCampaigns } from "./active-campaigns";
 import { Greeting } from "./greeting";
@@ -11,17 +11,16 @@ import { RecentDesigns } from "./recent-designs";
 import { NextActions, StatsPanel, UpNext } from "./side-panels";
 import { Suggestions } from "./suggestions";
 
-export function DashboardView() {
+export function DashboardView({ firstName }: { firstName: string }) {
   const { active } = useBrand();
   const data = useMemo(() => getDashboardData(active.id), [active.id]);
-  const user = getCurrentUser();
   const weekCount = data.upcoming.length;
 
   return (
     <div className="space-y-12 lg:space-y-14">
       <header className="grid items-end gap-8 lg:grid-cols-[1fr_auto]">
         <div>
-          <Greeting firstName={user.firstName} />
+          <Greeting firstName={firstName} />
           <p className="mt-5 max-w-xl text-base leading-relaxed text-ink-soft">
             {weekCount > 0
               ? <>You have <strong className="font-semibold text-navy">{weekCount} pieces</strong> planned for {data.brand.name} this week. Let’s keep the momentum.</>
