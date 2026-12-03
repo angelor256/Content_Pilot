@@ -51,3 +51,6 @@ No automated tests yet. Manual checklist: see `docs/ROADMAP.md#phase-1-test-chec
 ## Known limitations
 
 See `docs/ROADMAP.md`.
+
+## Deploy to GitHub Pages
+`.github/workflows/pages.yml` builds a static export and publishes it. One-time setup: repo **Settings → Pages → Source: GitHub Actions**. Site: `https://<user>.github.io/Content_Pilot/`. Static export is temporary (Phase 1 only); Phase 2 moves to Vercel.
