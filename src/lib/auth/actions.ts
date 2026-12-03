@@ -26,6 +26,35 @@ async function siteUrl(): Promise<string> {
   return `${proto}://${host}`;
 }
 
+/**
+ * Turns a Supabase Auth error into a safe, useful message. The raw error is logged
+ * server-side (Vercel logs) — never shown to the user, never contains secrets.
+ */
+function signupErrorMessage(error: { name?: string; status?: number; code?: string; message?: string }): string {
+  console.error("[auth:signup]", { name: error.name, status: error.status, code: error.code, message: error.message });
+  switch (error.code) {
+    case "over_email_send_rate_limit":
+    case "over_request_rate_limit":
+      return "Too many sign-up attempts right now. Wait a few minutes and try again.";
+    case "weak_password":
+      return "That password is too easy to guess. Try a longer one with letters and numbers.";
+    case "signup_disabled":
+    case "email_provider_disabled":
+      return "New sign-ups are turned off for this project. Enable the Email provider in Supabase → Authentication → Providers.";
+    case "email_address_invalid":
+      return "That email address isn’t accepted. Try a different one.";
+    case "validation_failed":
+      return "Check your email and password and try again.";
+  }
+  if (error.name === "AuthRetryableFetchError" || error.status === 0 || error.status === undefined) {
+    return "We couldn’t reach the account service. If this keeps happening, check the Supabase URL and key configured for this site.";
+  }
+  if (/database error/i.test(error.message ?? "")) {
+    return "The account service couldn’t save your profile. Check the database setup (migration) in Supabase.";
+  }
+  return "We couldn’t create your account. Please try again in a moment.";
+}
+
 export async function login(_: FormState, formData: FormData): Promise<FormState> {
   if (!isSupabaseConfigured) return NOT_CONFIGURED;
   const parsed = loginSchema.safeParse({ email: formData.get("email"), password: formData.get("password") });
@@ -56,7 +85,7 @@ export async function signup(_: FormState, formData: FormData): Promise<FormStat
       emailRedirectTo: `${await siteUrl()}/auth/callback?next=/onboarding`,
     },
   });
-  if (error) return { error: "We couldn’t create your account. Check your details or try again shortly." };
+  if (error) return { error: signupErrorMessage(error) };
   if (data.session) redirect("/onboarding"); // email confirmation disabled
   return { ok: true, message: "Check your inbox — we sent a link to confirm your email." };
 }
