@@ -57,7 +57,7 @@ See `docs/ROADMAP.md`.
 ## Connect Supabase (enables real accounts)
 
 1. Create a project at [supabase.com](https://supabase.com).
-2. Apply the schema: run `supabase/migrations/0001_init.sql`, **then** `0002_brand_studio.sql` in the SQL editor (or `supabase db push` with the CLI). 0002 adds brand fields, limits and the private `brand-assets` bucket.
+2. Apply the schema: run `supabase/migrations/0001_init.sql`, then `0002_brand_studio.sql`, **then** `0003_content_studio.sql` in the SQL editor — each in its own new query, in order, each only once (or `supabase db push` with the CLI). 0002 adds brand fields, limits and the private `brand-assets` bucket; 0003 adds design guard-rails (formats, size caps, 500 designs per workspace).
 3. **Authentication → URL configuration:** set *Site URL* to your deployed URL (and `http://localhost:3000` for dev) and add `<site>/auth/callback` to *Redirect URLs*.
 4. Copy `.env.example` to `.env.local` and fill `NEXT_PUBLIC_SUPABASE_URL` and `NEXT_PUBLIC_SUPABASE_ANON_KEY` (Project Settings → API). On Vercel set the same variables, then redeploy (they are inlined at build time).
 5. `npm run dev` → `/signup` → confirm email → `/onboarding` creates your workspace.
@@ -73,8 +73,8 @@ The **service-role key is not used by the app** in this phase; do not add it to 
 ## Tests
 ```bash
 npm run test        # unit + database security tests
-npm run test:unit   # validation, color and mapping logic
-npm run test:rls    # runs both migrations on an in-memory Postgres and checks 61 security rules (incl. Storage)
+npm run test:unit   # validation, color, mapping, design document, templates and undo/redo logic
+npm run test:rls    # runs all migrations on an in-memory Postgres and checks 75 security rules (incl. Storage and designs)
 npm run lint && npm run typecheck && npm run build
 ```
 `test:rls` stubs Supabase's `auth` and `storage` schemas, so it validates the SQL and policies, not Supabase Auth/Storage services themselves.
@@ -87,3 +87,11 @@ Deploy on Vercel (import the repo; set the env vars above). Without env vars a d
 - **Assets:** images go **directly from the browser to the private `brand-assets` bucket** (`<workspace_id>/<brand_id>/<uuid>.<ext>`), then a server action records them. Storage RLS: members read, owner/admin/editor upload/delete. PNG/JPG/WebP only, 5 MB max (SVG is excluded on purpose — it can carry scripts). Images are shown through 1-hour signed URLs.
 - **Permissions:** editors can create/edit brands and assets; only owners/admins can delete a brand (enforced by RLS, not just the UI). Viewers get a read-only studio.
 - **Limits (temporary, until plans in Phase 8):** 5 brands per workspace, 100 assets per brand.
+
+## Content Studio (Phase 4)
+- **Editor:** full-screen Konva canvas at `/content-studio/new` (new) and `/content-studio/<id>` (saved). Text (double-click to edit in place), rectangles, circles and images from the brand library; drag, resize, rotate; properties panel (font, size, color, spacing, opacity, position); layers panel (reorder, lock, hide); align to canvas; duplicate/delete; undo/redo (Ctrl+Z / Ctrl+Shift+Z); zoom; canvas size presets or custom (resizing can rearrange layers proportionally); background color; export **PNG/JPG at the real pixel size**.
+- **Formats:** Instagram post 1080×1080, story 1080×1920, carousel slide 1080×1350, Facebook post 1200×630, custom (100–4096 px).
+- **Templates:** 13 layouts at `/templates`, generated from the active brand's colors and fonts, with editable sample copy by industry. Everything stays editable text and shapes — nothing is a flattened image.
+- **Data:** `designs.document` is validated JSON (`src/lib/studio/document.ts`, zod): ≤ 80 layers, ≤ 500 KB, fonts limited to the 6 self-hosted families. Images are stored as Storage *paths* (never URLs) and signed at load time; the server rejects any path outside the caller's workspace folder. Thumbnails are rendered from the JSON with plain HTML/CSS, so no preview files are stored.
+- **Permissions:** owner/admin/editor save and delete; viewers can open the editor and export but can't save (enforced by RLS, not only the UI). Demo mode can explore and export but cannot save.
+- **Keyboard:** Del delete · Ctrl/Cmd+D duplicate · Ctrl/Cmd+S save · arrows nudge (Shift = 10 px) · Esc deselect.

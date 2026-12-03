@@ -1,8 +1,8 @@
 import type { Metadata } from "next";
-import { ModulePreview } from "@/components/modules/module-preview";
+import { TemplatesGallery } from "@/components/studio/templates-gallery";
 
 export const metadata: Metadata = { title: "Templates" };
 
 export default function Page() {
-  return <ModulePreview href="/templates" />;
+  return <TemplatesGallery />;
 }

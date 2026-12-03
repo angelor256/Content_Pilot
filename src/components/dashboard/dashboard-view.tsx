@@ -5,6 +5,7 @@ import { useMemo } from "react";
 import { useBrand } from "@/components/shell/brand-context";
 import { getDashboardData } from "@/lib/data/repository";
 import { Badge } from "@/components/ui/badge";
+import type { DesignDTO } from "@/lib/studio/types";
 import { ActiveCampaigns } from "./active-campaigns";
 import { Greeting } from "./greeting";
 import { QuickActions } from "./quick-actions";
@@ -12,7 +13,7 @@ import { RecentDesigns } from "./recent-designs";
 import { NextActions, StatsPanel, UpNext } from "./side-panels";
 import { Suggestions } from "./suggestions";
 
-export function DashboardView({ firstName }: { firstName: string }) {
+export function DashboardView({ firstName, realDesigns }: { firstName: string; realDesigns: DesignDTO[] | null }) {
   const { active } = useBrand();
   const data = useMemo(() => getDashboardData(active), [active]);
   const weekCount = data.upcoming.length;
@@ -58,7 +59,7 @@ export function DashboardView({ firstName }: { firstName: string }) {
 
         <div className="grid gap-12 lg:grid-cols-12 lg:gap-10">
           <div className="min-w-0 space-y-12 lg:col-span-7 xl:col-span-8">
-            <RecentDesigns designs={data.designs} brand={data.brand} />
+            <RecentDesigns designs={data.designs} brand={data.brand} real={realDesigns ? realDesigns.filter((d) => d.brandId === active.id) : undefined} />
             <ActiveCampaigns campaigns={data.campaigns} designs={data.designs} brand={data.brand} />
           </div>
           <aside className="min-w-0 space-y-8 lg:col-span-5 xl:col-span-4" aria-label="Schedule and progress">
