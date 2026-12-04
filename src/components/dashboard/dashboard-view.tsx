@@ -6,6 +6,7 @@ import { useBrand } from "@/components/shell/brand-context";
 import { getDashboardData } from "@/lib/data/repository";
 import { Badge } from "@/components/ui/badge";
 import type { DesignDTO } from "@/lib/studio/types";
+import type { UpcomingContent } from "@/lib/types";
 import { ActiveCampaigns } from "./active-campaigns";
 import { Greeting } from "./greeting";
 import { QuickActions } from "./quick-actions";
@@ -13,10 +14,22 @@ import { RecentDesigns } from "./recent-designs";
 import { NextActions, StatsPanel, UpNext } from "./side-panels";
 import { Suggestions } from "./suggestions";
 
-export function DashboardView({ firstName, realDesigns }: { firstName: string; realDesigns: DesignDTO[] | null }) {
+export function DashboardView({ firstName, realDesigns, realUpcoming }: { firstName: string; realDesigns: DesignDTO[] | null; realUpcoming: UpcomingContent[] | null }) {
   const { active } = useBrand();
-  const data = useMemo(() => getDashboardData(active), [active]);
-  const weekCount = data.upcoming.length;
+  const sample = useMemo(() => getDashboardData(active), [active]);
+  // Signed-in accounts see their real schedule; everything else on this page that isn't wired yet stays sample.
+  const upcoming = useMemo(() => (realUpcoming ? realUpcoming.filter((u) => u.brandId === active.id) : sample.upcoming), [realUpcoming, active.id, sample.upcoming]);
+  const data = useMemo(
+    () => ({
+      ...sample,
+      upcoming,
+      nextActions: realUpcoming
+        ? sample.nextActions.map((a) => (a.id === "week" ? { ...a, done: upcoming.length >= 4, hint: upcoming.length >= 4 ? "You have a full week lined up." : `Only ${upcoming.length} piece${upcoming.length === 1 ? "" : "s"} planned ahead.` } : a))
+        : sample.nextActions,
+    }),
+    [sample, upcoming, realUpcoming],
+  );
+  const weekCount = upcoming.length;
 
   return (
     <div className="space-y-12 lg:space-y-14">
@@ -25,7 +38,7 @@ export function DashboardView({ firstName, realDesigns }: { firstName: string; r
           <Greeting firstName={firstName} />
           <p className="mt-5 max-w-xl text-base leading-relaxed text-ink-soft">
             {weekCount > 0
-              ? <>You have <strong className="font-semibold text-navy">{weekCount} pieces</strong> planned for {data.brand.name} this week. Let’s keep the momentum.</>
+              ? <>You have <strong className="font-semibold text-navy">{weekCount} {weekCount === 1 ? "piece" : "pieces"}</strong> coming up for {data.brand.name}. Let’s keep the momentum.</>
               : <>Nothing is planned for {data.brand.name} yet — a good moment to start.</>}
           </p>
         </div>

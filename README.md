@@ -57,7 +57,7 @@ See `docs/ROADMAP.md`.
 ## Connect Supabase (enables real accounts)
 
 1. Create a project at [supabase.com](https://supabase.com).
-2. Apply the schema: run `supabase/migrations/0001_init.sql`, then `0002_brand_studio.sql`, then `0003_content_studio.sql`, **then** `0004_ai_usage.sql` in the SQL editor — each in its own new query, in order, each only once (or `supabase db push` with the CLI). 0002 adds brand fields, limits and the private `brand-assets` bucket; 0003 adds design guard-rails (formats, size caps, 500 designs per workspace); 0004 adds AI usage tracking (quota, rate limit, history) and caps on saved captions.
+2. Apply the schema: run `supabase/migrations/0001_init.sql`, then `0002_brand_studio.sql`, then `0003_content_studio.sql`, **then** `0004_ai_usage.sql` in the SQL editor — each in its own new query, in order, each only once (or `supabase db push` with the CLI). 0002 adds brand fields, limits and the private `brand-assets` bucket; 0003 adds design guard-rails (formats, size caps, 500 designs per workspace); 0004 adds AI usage tracking (quota, rate limit, history) and caps on saved captions; 0005 adds content titles and date rules for the calendar.
 3. **Authentication → URL configuration:** set *Site URL* to your deployed URL (and `http://localhost:3000` for dev) and add `<site>/auth/callback` to *Redirect URLs*.
 4. Copy `.env.example` to `.env.local` and fill `NEXT_PUBLIC_SUPABASE_URL` and `NEXT_PUBLIC_SUPABASE_ANON_KEY` (Project Settings → API). On Vercel set the same variables, then redeploy (they are inlined at build time).
 5. `npm run dev` → `/signup` → confirm email → `/onboarding` creates your workspace.
@@ -73,8 +73,8 @@ The **service-role key is not used by the app** in this phase; do not add it to 
 ## Tests
 ```bash
 npm run test        # unit + database security tests
-npm run test:unit   # validation, color, mapping, design document, templates, undo/redo and AI prompt/provider logic
-npm run test:rls    # runs all migrations on an in-memory Postgres and checks 97 security rules (incl. Storage, designs and AI usage)
+npm run test:unit   # validation, color, mapping, design document, templates, undo/redo and AI prompt/provider logic and calendar dates
+npm run test:rls    # runs all migrations on an in-memory Postgres and checks 114 security rules (incl. Storage, designs, AI usage and the calendar)
 npm run lint && npm run typecheck && npm run build
 ```
 `test:rls` stubs Supabase's `auth` and `storage` schemas, so it validates the SQL and policies, not Supabase Auth/Storage services themselves.
@@ -102,3 +102,11 @@ Deploy on Vercel (import the repo; set the env vars above). Without env vars a d
 - **Sample mode (honest fallback):** with no key — and **always in the public no-login demo**, so visitors can't spend your key — the Copywriter returns template-based samples labelled *"Sample — not written by AI"*. They never use credits. Rewrite is unavailable in sample mode because it can't be faked.
 - **Safety & cost control:** the brand is loaded server-side by id (never trusted from the client); only public brand-profile fields are sent to the provider (no email, name or account data); user text is fenced as data and the model is told never to invent prices, discounts or facts (it uses `[placeholders]`); output is schema-validated and hashtags sanitised; React renders it as plain text. Credits are **reserved atomically in the database before** the provider call (role check, monthly quota, 10/minute rate limit) and **given back** if the provider fails. Writes to `usage_events`/`ai_generations` go through `SECURITY DEFINER` functions, so the service-role key is still never used.
 - **Limits (placeholders until plans in Phase 8):** Free 30 · Creator 300 · Business 1,000 · Business Plus 3,000 generations per month; 2,000 saved items per workspace. Usage shows in the sidebar and on the Copywriter page.
+
+## Content Calendar & Library (Phase 7)
+- **Calendar** (`/calendar`): month, week and list views (Monday-first, your local time zone), driven by the URL (`?view=week&d=2026-12-04`). Filter by brand (active or all), platform and status. Click a day's **+** or **New** to plan a piece (title, brand, platform, date/time, status, caption, attached design); click any piece to edit or delete it. **Drag a piece onto another day** to move it (it keeps its time of day); drag an unscheduled piece from the tray to schedule it. On touch devices drag isn't available — open the piece and pick a date. Small screens show an agenda list instead of the grid.
+- **Planning only:** ContentPilot does not post to Instagram/Facebook. Statuses are Draft → Ready → Scheduled; the database rejects a scheduled piece without a date.
+- **Library** (`/library`): tabs for **Designs** (open, duplicate, delete), **Captions** (everything saved from the AI Copywriter or the calendar — copy, schedule, edit) and **Images** (brand assets). Search, filter by brand and sort.
+- **Overview:** "Up next" shows your real upcoming pieces for the active brand.
+- **Permissions:** owner/admin/editor create, move and delete (RLS-enforced); viewers can browse but not change anything. The server reloads only your workspace's rows; designs and brands attached to a piece must belong to the same workspace (composite foreign keys).
+- **Demo mode:** the calendar and library show clearly-labelled, read-only fictional samples.

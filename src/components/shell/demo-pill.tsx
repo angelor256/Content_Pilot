@@ -33,10 +33,10 @@ export function DemoPill({ live = false }: { live?: boolean }) {
       </button>
       {open && (
         <div role="dialog" aria-label="About demo data" className="absolute left-0 top-10 z-30 w-[300px] animate-[var(--animate-pop)] rounded-[var(--radius-lg)] bg-paper p-4 shadow-lift ring-1 ring-line">
-          <p className="mb-1 text-sm font-semibold text-navy">{live ? "Your account and designs are real" : "You’re viewing sample content"}</p>
+          <p className="mb-1 text-sm font-semibold text-navy">{live ? "Your account and content are real" : "You’re viewing sample content"}</p>
           <p className="text-[13px] leading-relaxed text-ink-soft">
             {live
-              ? "Your profile, workspace, brands and saved designs are real. On the Overview, the campaigns, schedule, stats and suggestions are still fictional samples until those modules arrive."
+              ? "Your profile, workspace, brands, designs, captions and planned content are real. Your schedule on the Overview is real too. The campaigns, stats and suggestions are still fictional samples until those modules arrive."
               : "The brands, designs, campaigns and numbers shown here are fictional and nothing you do is saved to a database. Connect Supabase to enable accounts."}
           </p>
         </div>

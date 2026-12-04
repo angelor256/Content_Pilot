@@ -96,3 +96,8 @@ export function getDashboardData(brand: Brand): DashboardData {
     },
   };
 }
+
+/** Sample scheduled content for every demo brand (demo mode only; read-only in the UI). */
+export function listDemoContent() {
+  return demoUpcoming;
+}

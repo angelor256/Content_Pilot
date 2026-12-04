@@ -8,7 +8,7 @@
 | 4 | Content Studio (Konva), templates, export | **Done in code** — needs `0003` applied and a live pass (see checklist) |
 | 5 | AI: copywriter, usage tracking (campaign AI → Phase 6, image generation → later) | **Done in code** — needs `0004` applied, `OPENAI_API_KEY` set and a live pass |
 | 6 | Campaign Planner | |
-| 7 | Calendar & library | |
+| 7 | Calendar & library | **Done in code** — needs `0005` applied and a live pass (see checklist) |
 | 8 | Subscriptions & quotas | |
 | 9 | Publishing, analytics, collaboration | |
 
@@ -96,3 +96,24 @@
 - Quota counts generations (not tokens); a refunded credit applies only to provider failures, not to unsatisfying results.
 - Saved captions are drafts in `content_items`; they surface in the Content Library in Phase 7.
 - Plan limits are constants in SQL until the plans table arrives in Phase 8. Quota windows use the UTC calendar month.
+
+## Phase 7 test checklist (needs migration 0005 applied)
+- `/calendar` with no data shows an empty month and "Nothing waiting" in the Unscheduled tray. Switch Month / Week / List; Previous / Today / Next; the URL changes and survives reload.
+- **New** (and a day's **+**): create a Draft with no date (appears in the tray), a Ready piece with a date, and a Scheduled piece; scheduling without a date shows a clear message. Attach a saved design; its thumbnail shows in week/list views.
+- **Drag** a chip to another day: it moves immediately, keeps its time, and is still there after reload. Drag a tray item onto a day: it becomes Scheduled. Dragging as a viewer is not possible.
+- Open a piece → change title/date/status → Save; Delete asks for a second click.
+- Brand filter: *active brand* vs *All brands*; platform and status filters narrow what's shown.
+- Captions saved from the AI Copywriter appear in the tray and in Library → Captions; **Schedule** opens the dialog with the caption pre-filled.
+- Library → Designs lists your designs (duplicate/delete work), Captions (copy, details), Images (your brand's assets). Search filters each tab.
+- Overview → *Up next* shows your next scheduled/ready pieces for the active brand and the "Fill this week's schedule" step reflects them.
+- Viewer-role member sees everything read-only; another workspace's data never appears.
+- A phone-width screen shows the agenda list and no horizontal scroll.
+
+## Known limitations (Phase 7)
+- Live create/move/delete flows were NOT exercised against a real Supabase project from the build environment. The database rules are covered by `test:rls` (114 checks), date logic and validation by unit tests, and the UI was driven in a real browser in demo mode — including the drag-and-drop wiring (the server refused the move because demo isn't an account, and the UI reverted correctly). Treat the checklist as required.
+- No automatic publishing, reminders or notifications; "Scheduled" is a plan, not a queue.
+- Drag and drop uses the browser's native drag API: not available on touch screens (use the edit dialog) and not keyboard-operable (the edit dialog is the keyboard path).
+- Month/week windows are loaded per navigation (with a one-day margin for time-zone differences); the unscheduled tray shows the 100 newest undated pieces; a month shows at most 500 pieces.
+- No recurring items, multi-day events, multi-select, or campaign grouping yet (Phase 6). No drag to resize or reorder within a day (pieces are ordered by time).
+- Library images are read-only here (manage them in Brand Studio); no folders/tags yet.
+- Time zones: dates are stored as UTC instants and shown in each viewer's local zone, so two teammates in different zones see the same moment at different clock times.

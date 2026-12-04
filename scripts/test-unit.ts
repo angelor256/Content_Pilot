@@ -14,6 +14,8 @@ import { buildMessages } from "../src/lib/ai/prompts";
 import { runStructuredChat, ProviderError } from "../src/lib/ai/provider-core";
 import { captionOutput, copyInput, ideasOutput, JSON_SCHEMAS } from "../src/lib/ai/schema";
 import { sampleCaptions, sampleIdeas } from "../src/lib/ai/sample";
+import { addDays, dayKey, fromLocalInput, groupByDay, isSameDay, monthGrid, moveToDay, parseDayKey, parseView, startOfWeek, toLocalInput, weekDays, windowFor } from "../src/lib/calendar/dates";
+import { contentItemInput, displayTitle } from "../src/lib/calendar/schema";
 
 const valid = {
   name: "  Maison Aurea ", industry: "beauty", tagline: "", description: "Skincare", audience: null,
@@ -213,4 +215,72 @@ test("provider: success, errors and secrecy", async () => {
   assert.match(String((seen.init?.headers as Record<string, string>).authorization), /^Bearer sk-SECRET$/);
   assert.ok(!String(seen.init?.body).includes("sk-SECRET"));
   assert.match(String(seen.init?.body), /"strict":true/);
+});
+
+/* ---------------- Calendar ---------------- */
+
+test("month grid covers whole Monday-first weeks", () => {
+  const g = monthGrid(new Date(2026, 11, 15)); // December 2026
+  assert.ok(g.length >= 4 && g.length <= 6);
+  for (const row of g) { assert.equal(row.length, 7); assert.equal(row[0].getDay(), 1); }
+  const flat = g.flat();
+  assert.ok(flat.some((d) => isSameDay(d, new Date(2026, 11, 1))) && flat.some((d) => isSameDay(d, new Date(2026, 11, 31))));
+  assert.equal(new Set(flat.map(dayKey)).size, flat.length);
+});
+test("week helpers", () => {
+  assert.equal(dayKey(startOfWeek(new Date(2026, 11, 6))), "2026-11-30"); // Sunday → previous Monday
+  assert.equal(weekDays(new Date(2026, 11, 9))[6].getDay(), 0);
+  const w = windowFor("week", new Date(2026, 11, 9));
+  assert.equal(dayKey(w.from), "2026-12-07");
+  assert.equal(dayKey(w.to), "2026-12-14");
+  const m = windowFor("month", new Date(2026, 11, 9));
+  assert.ok(m.from <= new Date(2026, 11, 1) && m.to > new Date(2026, 11, 31));
+  assert.equal(parseView("week"), "week");
+  assert.equal(parseView("evil"), "month");
+});
+test("day keys reject impossible dates", () => {
+  assert.equal(dayKey(parseDayKey("2026-02-14")!), "2026-02-14");
+  assert.equal(parseDayKey("2026-02-31"), null);
+  assert.equal(parseDayKey("2026-13-01"), null);
+  assert.equal(parseDayKey("<script>"), null);
+  assert.equal(parseDayKey("1999-01-01"), null);
+  assert.equal(parseDayKey(undefined), null);
+});
+test("moving to another day keeps the local time, defaults to 09:00", () => {
+  const src = new Date(2026, 5, 3, 17, 45).toISOString();
+  const moved = moveToDay(src, new Date(2026, 5, 20));
+  assert.equal(dayKey(moved), "2026-06-20");
+  assert.equal([moved.getHours(), moved.getMinutes()].join(":"), "17:45");
+  const fresh = moveToDay(null, new Date(2026, 5, 20));
+  assert.equal(fresh.getHours(), 9);
+  assert.equal(moveToDay("garbage", new Date(2026, 5, 20)).getHours(), 9);
+  assert.equal(dayKey(addDays(new Date(2026, 0, 31), 1)), "2026-02-01");
+});
+test("datetime-local round trip", () => {
+  const iso = new Date(2026, 3, 9, 8, 5).toISOString();
+  assert.equal(toLocalInput(iso), "2026-04-09T08:05");
+  assert.equal(fromLocalInput("2026-04-09T08:05"), iso);
+  assert.equal(fromLocalInput(""), null);
+  assert.equal(fromLocalInput("2026-04-09"), null);
+  assert.equal(toLocalInput(null), "");
+});
+test("grouping by day sorts by time and skips undated", () => {
+  const a = { scheduledAt: new Date(2026, 5, 3, 18).toISOString() };
+  const b = { scheduledAt: new Date(2026, 5, 3, 8).toISOString() };
+  const g = groupByDay([a, { scheduledAt: null }, b]);
+  assert.deepEqual(g.get("2026-06-03"), [b, a]);
+  assert.equal(g.size, 1);
+});
+test("content item input rules", () => {
+  const ok = { brandId: "11111111-1111-4111-8111-111111111111", platform: "instagram", title: " Spring ", caption: null, designId: null, status: "draft", scheduledAt: null };
+  assert.equal(contentItemInput.parse(ok).title, "Spring");
+  assert.ok(!contentItemInput.safeParse({ ...ok, status: "scheduled" }).success); // needs a date
+  assert.ok(contentItemInput.safeParse({ ...ok, status: "scheduled", scheduledAt: "2030-01-01T10:00:00.000Z" }).success);
+  assert.ok(!contentItemInput.safeParse({ ...ok, status: "published" }).success); // never set from the UI
+  assert.ok(!contentItemInput.safeParse({ ...ok, title: "  " }).success);
+  assert.ok(!contentItemInput.safeParse({ ...ok, scheduledAt: "1999-01-01T00:00:00Z", status: "ready" }).success);
+  assert.ok(!contentItemInput.safeParse({ ...ok, brandId: "not-a-uuid" }).success);
+  assert.ok(!contentItemInput.safeParse({ ...ok, caption: "x".repeat(5001) }).success);
+  assert.equal(displayTitle({ title: "", caption: "  Hello   there world " }), "Hello there world");
+  assert.equal(displayTitle({ title: "", caption: null }), "Untitled piece");
 });

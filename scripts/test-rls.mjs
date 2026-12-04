@@ -23,7 +23,7 @@ await db.exec(`
   grant usage on schema storage to authenticated;
   grant select, insert, update, delete on storage.objects to authenticated;
 `);
-for (const f of ["0001_init.sql", "0002_brand_studio.sql", "0003_content_studio.sql", "0004_ai_usage.sql"])
+for (const f of ["0001_init.sql", "0002_brand_studio.sql", "0003_content_studio.sql", "0004_ai_usage.sql", "0005_calendar.sql"])
   await db.exec(readFileSync(new URL(`../supabase/migrations/${f}`, import.meta.url), "utf8"));
 
 let passed = 0;
@@ -214,6 +214,37 @@ await denied("caption over 5000 chars", () => draft(dave, wsA, brandA, "x".repea
 await denied("viewer saves a draft", () => draft(carol, wsA, brandA, "x"));
 await denied("draft cap (2000 per workspace)", () => q(`insert into content_items (workspace_id, brand_id, platform) select $1, $2, 'facebook' from generate_series(1, 2100)`, [wsA, brandA]));
 await q(`delete from content_items`); await q(`delete from usage_events where event_type='ai_text'`);
+
+console.log("Calendar (0005)");
+const item = (uid, ws, brand, o = {}) => as(uid, () => q(
+  `insert into content_items (workspace_id, brand_id, platform, status, scheduled_at, title, caption, design_id) values ($1,$2,$3,$4,$5,$6,$7,$8) returning id`,
+  [ws, brand, o.platform ?? "instagram", o.status ?? "draft", o.at ?? null, o.title ?? "Spring post", o.caption ?? null, o.design ?? null]));
+ok("editor schedules an item", (await item(dave, wsA, brandA, { status: "scheduled", at: "2030-05-01T09:00:00Z" })).rows.length === 1);
+ok("draft without a date is fine", (await item(dave, wsA, brandA)).rows.length === 1);
+await denied("scheduled item without a date", () => item(dave, wsA, brandA, { status: "scheduled" }));
+await denied("published item without a date", () => item(dave, wsA, brandA, { status: "published" }));
+await denied("date far in the past", () => item(dave, wsA, brandA, { status: "scheduled", at: "1999-01-01T00:00:00Z" }));
+await denied("empty title", () => item(dave, wsA, brandA, { title: "   " }));
+await denied("overlong title", () => item(dave, wsA, brandA, { title: "x".repeat(121) }));
+await denied("viewer schedules an item", () => item(carol, wsA, brandA, { status: "scheduled", at: "2030-05-01T09:00:00Z" }));
+await denied("item pointing at a foreign brand", () => item(bob, wsB, brandA));
+await denied("item pointing at a foreign design", async () => {
+  const d = (await q(`insert into designs (workspace_id, title, format, canvas_width, canvas_height, document) values ($1,'D','custom',100,100,'{}') returning id`, [wsB])).rows[0].id;
+  await item(dave, wsA, brandA, { design: d });
+});
+ok("editor moves an item to another day", (await as(dave, () => q(`update content_items set scheduled_at='2030-05-09T09:00:00Z' where workspace_id=$1 and status='scheduled' returning id`, [wsA]))).rows.length === 1);
+ok("viewer can read the calendar", (await as(carol, () => q(`select id from content_items where workspace_id=$1`, [wsA]))).rows.length >= 2);
+ok("viewer cannot move items", (await as(carol, () => q(`update content_items set scheduled_at='2031-01-01T00:00:00Z' where workspace_id=$1 returning id`, [wsA]))).rows.length === 0);
+ok("viewer cannot delete items", (await as(carol, () => q(`delete from content_items where workspace_id=$1 returning id`, [wsA]))).rows.length === 0);
+ok("outsider sees no items", (await as(bob, () => q(`select id from content_items where workspace_id=$1`, [wsA]))).rows.length === 0);
+ok("outsider cannot delete items", (await as(bob, () => q(`delete from content_items where workspace_id=$1 returning id`, [wsA]))).rows.length === 0);
+ok("deleting a design keeps the item (design becomes null)", await (async () => {
+  const d = (await q(`insert into designs (workspace_id, title, format, canvas_width, canvas_height, document) values ($1,'D','custom',100,100,'{}') returning id`, [wsA])).rows[0].id;
+  const i = (await item(dave, wsA, brandA, { design: d })).rows[0].id;
+  await as(alice, () => q(`delete from designs where id=$1`, [d]));
+  return (await q(`select design_id from content_items where id=$1`, [i])).rows[0].design_id === null;
+})());
+await q(`delete from content_items`);
 
 console.log("Server-only tables");
 await denied("client writes usage_events", () => as(alice, () => q(`insert into usage_events (workspace_id, event_type) values ($1,'design')`, [wsA])));
