@@ -23,7 +23,7 @@ await db.exec(`
   grant usage on schema storage to authenticated;
   grant select, insert, update, delete on storage.objects to authenticated;
 `);
-for (const f of ["0001_init.sql", "0002_brand_studio.sql", "0003_content_studio.sql", "0004_ai_usage.sql", "0005_calendar.sql"])
+for (const f of ["0001_init.sql", "0002_brand_studio.sql", "0003_content_studio.sql", "0004_ai_usage.sql", "0005_calendar.sql", "0006_campaigns.sql"])
   await db.exec(readFileSync(new URL(`../supabase/migrations/${f}`, import.meta.url), "utf8"));
 
 let passed = 0;
@@ -245,6 +245,40 @@ ok("deleting a design keeps the item (design becomes null)", await (async () => 
   return (await q(`select design_id from content_items where id=$1`, [i])).rows[0].design_id === null;
 })());
 await q(`delete from content_items`);
+
+console.log("Campaigns (0006)");
+const mkCamp = (uid, ws, brand, o = {}) => as(uid, () => q(
+  `insert into campaigns (workspace_id, brand_id, name, objective, start_date, end_date, platforms, idea) values ($1,$2,$3,$4,$5,$6,$7,$8) returning id`,
+  [ws, brand, o.name ?? "Winter", "objective" in o ? o.objective : "Sales", o.start ?? "2030-01-01", o.end ?? "2030-01-15", o.platforms ?? ["instagram"], o.idea ?? "idea"]));
+const campA = (await mkCamp(dave, wsA, brandA)).rows[0]?.id;
+ok("editor creates a campaign", !!campA);
+ok("two platforms allowed", (await mkCamp(dave, wsA, brandA, { platforms: ["instagram", "facebook"] })).rows.length === 1);
+await denied("unknown platform", () => mkCamp(dave, wsA, brandA, { platforms: ["tiktok"] }));
+await denied("no platforms", () => mkCamp(dave, wsA, brandA, { platforms: [] }));
+await denied("unknown objective", () => mkCamp(dave, wsA, brandA, { objective: "World domination" }));
+await denied("end before start", () => mkCamp(dave, wsA, brandA, { start: "2030-02-01", end: "2030-01-01" }));
+await denied("campaign longer than 120 days", () => mkCamp(dave, wsA, brandA, { start: "2030-01-01", end: "2030-06-01" }));
+await denied("overlong idea", () => mkCamp(dave, wsA, brandA, { idea: "x".repeat(1001) }));
+await denied("viewer creates a campaign", () => mkCamp(carol, wsA, brandA));
+await denied("campaign on a foreign brand", () => mkCamp(bob, wsB, brandA));
+ok("outsider cannot read campaigns", (await as(bob, () => q(`select id from campaigns where workspace_id=$1`, [wsA]))).rows.length === 0);
+ok("viewer reads but cannot delete", (await as(carol, () => q(`select id from campaigns where workspace_id=$1`, [wsA]))).rows.length >= 1 && (await as(carol, () => q(`delete from campaigns where workspace_id=$1 returning id`, [wsA]))).rows.length === 0);
+const piece = (uid, ws, brand, campaign) => as(uid, () => q(`insert into content_items (workspace_id, brand_id, campaign_id, platform, title, status, scheduled_at) values ($1,$2,$3,'instagram','p','draft','2030-01-02T09:00:00Z') returning id`, [ws, brand, campaign]));
+ok("pieces attach to a campaign (drafts may have dates)", (await piece(dave, wsA, brandA, campA)).rows.length === 1);
+await denied("piece attached to another workspace's campaign", async () => {
+  const other = (await mkCamp(bob, wsB, brandB)).rows[0].id;
+  await piece(dave, wsA, brandA, other);
+});
+await denied("campaign piece cap (120)", () => q(`insert into content_items (workspace_id, brand_id, campaign_id, platform) select $1,$2,$3,'facebook' from generate_series(1, 130)`, [wsA, brandA, campA]));
+ok("deleting a campaign keeps its pieces (unlinked)", await (async () => {
+  const c = (await mkCamp(dave, wsA, brandA, { name: "Temp" })).rows[0].id;
+  const i = (await piece(dave, wsA, brandA, c)).rows[0].id;
+  await as(dave, () => q(`delete from campaigns where id=$1`, [c]));
+  return (await q(`select campaign_id from content_items where id=$1`, [i])).rows[0].campaign_id === null;
+})());
+ok("campaign AI credit kind is accepted", (await resv(dave, wsA, brandA, "campaign")).ok === true);
+await denied("campaign cap (50 per workspace)", () => q(`insert into campaigns (workspace_id, brand_id, name) select $1,$2,'bulk' from generate_series(1, 60)`, [wsA, brandA]));
+await q(`delete from campaigns`); await q(`delete from content_items`); await q(`delete from usage_events where event_type='ai_text'`);
 
 console.log("Server-only tables");
 await denied("client writes usage_events", () => as(alice, () => q(`insert into usage_events (workspace_id, event_type) values ($1,'design')`, [wsA])));

@@ -6,7 +6,7 @@ import { useBrand } from "@/components/shell/brand-context";
 import { getDashboardData } from "@/lib/data/repository";
 import { Badge } from "@/components/ui/badge";
 import type { DesignDTO } from "@/lib/studio/types";
-import type { UpcomingContent } from "@/lib/types";
+import type { CampaignSummary, UpcomingContent } from "@/lib/types";
 import { ActiveCampaigns } from "./active-campaigns";
 import { Greeting } from "./greeting";
 import { QuickActions } from "./quick-actions";
@@ -14,7 +14,7 @@ import { RecentDesigns } from "./recent-designs";
 import { NextActions, StatsPanel, UpNext } from "./side-panels";
 import { Suggestions } from "./suggestions";
 
-export function DashboardView({ firstName, realDesigns, realUpcoming }: { firstName: string; realDesigns: DesignDTO[] | null; realUpcoming: UpcomingContent[] | null }) {
+export function DashboardView({ firstName, realDesigns, realUpcoming, realCampaigns }: { firstName: string; realDesigns: DesignDTO[] | null; realUpcoming: UpcomingContent[] | null; realCampaigns: CampaignSummary[] | null }) {
   const { active } = useBrand();
   const sample = useMemo(() => getDashboardData(active), [active]);
   // Signed-in accounts see their real schedule; everything else on this page that isn't wired yet stays sample.
@@ -22,12 +22,13 @@ export function DashboardView({ firstName, realDesigns, realUpcoming }: { firstN
   const data = useMemo(
     () => ({
       ...sample,
+      campaigns: realCampaigns ? realCampaigns.filter((c) => c.brandId === active.id) : sample.campaigns,
       upcoming,
       nextActions: realUpcoming
         ? sample.nextActions.map((a) => (a.id === "week" ? { ...a, done: upcoming.length >= 4, hint: upcoming.length >= 4 ? "You have a full week lined up." : `Only ${upcoming.length} piece${upcoming.length === 1 ? "" : "s"} planned ahead.` } : a))
         : sample.nextActions,
     }),
-    [sample, upcoming, realUpcoming],
+    [sample, upcoming, realUpcoming, realCampaigns, active.id],
   );
   const weekCount = upcoming.length;
 
@@ -73,7 +74,7 @@ export function DashboardView({ firstName, realDesigns, realUpcoming }: { firstN
         <div className="grid gap-12 lg:grid-cols-12 lg:gap-10">
           <div className="min-w-0 space-y-12 lg:col-span-7 xl:col-span-8">
             <RecentDesigns designs={data.designs} brand={data.brand} real={realDesigns ? realDesigns.filter((d) => d.brandId === active.id) : undefined} />
-            <ActiveCampaigns campaigns={data.campaigns} designs={data.designs} brand={data.brand} />
+            <ActiveCampaigns campaigns={data.campaigns} designs={data.designs} brand={data.brand} live={!!realCampaigns} />
           </div>
           <aside className="min-w-0 space-y-8 lg:col-span-5 xl:col-span-4" aria-label="Schedule and progress">
             <UpNext items={data.upcoming} />

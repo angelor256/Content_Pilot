@@ -57,7 +57,7 @@ See `docs/ROADMAP.md`.
 ## Connect Supabase (enables real accounts)
 
 1. Create a project at [supabase.com](https://supabase.com).
-2. Apply the schema: run `supabase/migrations/0001_init.sql`, then `0002_brand_studio.sql`, then `0003_content_studio.sql`, **then** `0004_ai_usage.sql` in the SQL editor — each in its own new query, in order, each only once (or `supabase db push` with the CLI). 0002 adds brand fields, limits and the private `brand-assets` bucket; 0003 adds design guard-rails (formats, size caps, 500 designs per workspace); 0004 adds AI usage tracking (quota, rate limit, history) and caps on saved captions; 0005 adds content titles and date rules for the calendar.
+2. Apply the schema: run `supabase/migrations/0001_init.sql`, then `0002_brand_studio.sql`, then `0003_content_studio.sql`, **then** `0004_ai_usage.sql` in the SQL editor — each in its own new query, in order, each only once (or `supabase db push` with the CLI). 0002 adds brand fields, limits and the private `brand-assets` bucket; 0003 adds design guard-rails (formats, size caps, 500 designs per workspace); 0004 adds AI usage tracking (quota, rate limit, history) and caps on saved captions; 0005 adds content titles and date rules for the calendar; 0006 (run it last, in its own new query) adds campaign fields and limits and lets the AI credit system count campaign plans.
 3. **Authentication → URL configuration:** set *Site URL* to your deployed URL (and `http://localhost:3000` for dev) and add `<site>/auth/callback` to *Redirect URLs*.
 4. Copy `.env.example` to `.env.local` and fill `NEXT_PUBLIC_SUPABASE_URL` and `NEXT_PUBLIC_SUPABASE_ANON_KEY` (Project Settings → API). On Vercel set the same variables, then redeploy (they are inlined at build time).
 5. `npm run dev` → `/signup` → confirm email → `/onboarding` creates your workspace.
@@ -74,7 +74,7 @@ The **service-role key is not used by the app** in this phase; do not add it to 
 ```bash
 npm run test        # unit + database security tests
 npm run test:unit   # validation, color, mapping, design document, templates, undo/redo and AI prompt/provider logic and calendar dates
-npm run test:rls    # runs all migrations on an in-memory Postgres and checks 114 security rules (incl. Storage, designs, AI usage and the calendar)
+npm run test:rls    # runs all migrations on an in-memory Postgres and checks 132 security rules (incl. Storage, designs, AI usage, the calendar and campaigns)
 npm run lint && npm run typecheck && npm run build
 ```
 `test:rls` stubs Supabase's `auth` and `storage` schemas, so it validates the SQL and policies, not Supabase Auth/Storage services themselves.
@@ -102,6 +102,14 @@ Deploy on Vercel (import the repo; set the env vars above). Without env vars a d
 - **Sample mode (honest fallback):** with no key — and **always in the public no-login demo**, so visitors can't spend your key — the Copywriter returns template-based samples labelled *"Sample — not written by AI"*. They never use credits. Rewrite is unavailable in sample mode because it can't be faked.
 - **Safety & cost control:** the brand is loaded server-side by id (never trusted from the client); only public brand-profile fields are sent to the provider (no email, name or account data); user text is fenced as data and the model is told never to invent prices, discounts or facts (it uses `[placeholders]`); output is schema-validated and hashtags sanitised; React renders it as plain text. Credits are **reserved atomically in the database before** the provider call (role check, monthly quota, 10/minute rate limit) and **given back** if the provider fails. Writes to `usage_events`/`ai_generations` go through `SECURITY DEFINER` functions, so the service-role key is still never used.
 - **Limits (placeholders until plans in Phase 8):** Free 30 · Creator 300 · Business 1,000 · Business Plus 3,000 generations per month; 2,000 saved items per workspace. Usage shows in the sidebar and on the Copywriter page.
+
+## Campaign Planner (Phase 6)
+- **Campaigns** (`/campaigns`): list for the active brand with status, progress (pieces ready/scheduled ÷ total) and dates. **New campaign** (`/campaigns/new`) is a short brief: name, optional idea and audience, objective, duration (7/15/30 days), posts per week, platforms, start date.
+- **How the plan is built:** the structure (how many posts, on which days, on which platform) is always computed by code, so dates are always right. With `OPENAI_API_KEY` set and a signed-in account, the AI then writes a title and caption for every slot (1 credit, same quota and rules as the Copywriter, credit returned if it fails). Without it you get a clearly labelled **Starter plan (no AI)**: neutral themes per objective and empty captions.
+- **Review before saving:** every piece's day, title and caption is editable and removable. Saving creates the campaign and its pieces as **Draft** items with a date (09:00 your time) that appear on the calendar, linked to the campaign.
+- **Campaign page** (`/campaigns/[id]`): progress, every piece with its date and status, link to the calendar to edit a piece, status (Draft / Planned / Active / Completed), delete (keep or delete the pieces; published pieces are always kept).
+- Limits: 50 campaigns per workspace, 120 pieces per campaign, 120-day span. Planning only: nothing is published.
+- **Demo mode:** campaigns shown are fictional samples; you can try the wizard (starter plan), but saving needs an account.
 
 ## Content Calendar & Library (Phase 7)
 - **Calendar** (`/calendar`): month, week and list views (Monday-first, your local time zone), driven by the URL (`?view=week&d=2026-12-04`). Filter by brand (active or all), platform and status. Click a day's **+** or **New** to plan a piece (title, brand, platform, date/time, status, caption, attached design); click any piece to edit or delete it. **Drag a piece onto another day** to move it (it keeps its time of day); drag an unscheduled piece from the tray to schedule it. On touch devices drag isn't available — open the piece and pick a date. Small screens show an agenda list instead of the grid.

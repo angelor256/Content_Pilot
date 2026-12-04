@@ -8,6 +8,7 @@ import { getSession } from "@/lib/auth/session";
 import { rowToBrand, type BrandRow } from "@/lib/brand/mapper";
 import { listBrands } from "@/lib/data/repository";
 import { buildMessages } from "./prompts";
+import { runWithCredit } from "./run";
 import { getAiConfig, ProviderError, runStructuredChat } from "./provider";
 import { sampleCaptions, sampleIdeas } from "./sample";
 import { captionOutput, copyInput, draftInput, ideasOutput, JSON_SCHEMAS, rewriteOutput, type CopyData } from "./schema";
@@ -64,51 +65,23 @@ export async function generateCopy(raw: unknown): Promise<GenerateResult> {
   const cfg = getAiConfig();
   if (!cfg) return sampleFor(input, brand);
 
-  const { data: reserved, error: rpcErr } = await supabase.rpc("reserve_ai_usage", { p_workspace: workspaceId, p_brand: brand.id, p_kind: input.kind });
-  if (rpcErr) {
-    console.error("[ai:reserve]", rpcErr.code, rpcErr.message);
-    const missing = rpcErr.code === "42883" || rpcErr.code === "PGRST202";
-    return { ok: false, error: missing ? "AI usage tracking isn’t set up yet. Run migration 0004_ai_usage.sql in Supabase, then try again." : GENERIC };
-  }
-  const r = reserved as { ok: boolean; reason?: string; event_id?: string; used?: number; limit?: number };
-  if (!r.ok) {
-    if (r.reason === "quota") return { ok: false, error: `You’ve used all ${r.limit} AI generations included this month. They reset on the 1st.` };
-    if (r.reason === "rate") return { ok: false, error: "That’s a lot at once. Wait a minute and try again." };
-    return { ok: false, error: "You don’t have permission to generate copy in this workspace." };
-  }
-
-  const release = () => supabase.rpc("release_ai_usage", { p_event: r.event_id });
-  const log = (status: "succeeded" | "failed", result: unknown) =>
-    supabase.rpc("log_ai_generation", {
-      p_workspace: workspaceId,
-      p_brand: brand.id,
-      p_type: input.kind,
-      p_prompt: input.kind === "caption" ? input.topic : input.kind === "rewrite" ? `${input.action}: ${input.text}` : (input.focus ?? ""),
-      p_result: result ?? null,
-      p_model: cfg.model,
-      p_status: status,
-    });
-
-  try {
-    const json = await runStructuredChat(cfg, buildMessages(brand, input), `${input.kind}_result`, JSON_SCHEMAS[input.kind]);
-    const result = parseOutput(input.kind, json);
-    if (!result) throw new ProviderError("format", "schema mismatch");
-    await log("succeeded", result.data).then(({ error }) => error && console.error("[ai:log]", error.code, error.message));
-    return { ok: true, sample: false, result, usage: { used: r.used ?? 0, limit: r.limit ?? 0 } };
-  } catch (e) {
-    const kind = e instanceof ProviderError ? e.kind : "unavailable";
-    console.error("[ai:provider]", kind, e instanceof Error ? e.message : "");
-    await release();
-    await log("failed", null);
-    const msg: Record<string, string> = {
-      auth: "The AI provider rejected the server’s API key. The workspace owner should check the key in the deployment settings. No credit was used.",
-      rate: "The AI provider is busy right now. Try again in a minute. No credit was used.",
-      refused: "The AI couldn’t write that request. Try rephrasing it. No credit was used.",
-      format: "The AI returned something unexpected. Please try again. No credit was used.",
-      unavailable: "We couldn’t reach the AI service. Please try again shortly. No credit was used.",
-    };
-    return { ok: false, error: msg[kind] ?? GENERIC };
-  }
+  const outcome = await runWithCredit({
+    db: supabase,
+    workspaceId,
+    brandId: brand.id,
+    kind: input.kind,
+    model: cfg.model,
+    promptText: input.kind === "caption" ? input.topic : input.kind === "rewrite" ? `${input.action}: ${input.text}` : (input.focus ?? ""),
+    call: async () => {
+      const json = await runStructuredChat(cfg, buildMessages(brand, input), `${input.kind}_result`, JSON_SCHEMAS[input.kind]);
+      const result = parseOutput(input.kind, json);
+      if (!result) throw new ProviderError("format", "schema mismatch");
+      return result;
+    },
+    logResult: (r) => r.data,
+  });
+  if (!outcome.ok) return { ok: false, error: outcome.error };
+  return { ok: true, sample: false, result: outcome.value, usage: outcome.usage };
 }
 
 function sampleFor(input: z.infer<typeof copyInput>, brand: Parameters<typeof sampleCaptions>[0]): GenerateResult {

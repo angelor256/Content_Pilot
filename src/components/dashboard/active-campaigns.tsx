@@ -7,7 +7,7 @@ import { PlatformMark, ProgressBar, SectionHeader } from "@/components/ui/misc";
 import { formatRange } from "@/lib/format";
 import type { Brand, CampaignSummary, DesignSummary } from "@/lib/types";
 
-export function ActiveCampaigns({ campaigns, designs, brand }: { campaigns: CampaignSummary[]; designs: DesignSummary[]; brand: Brand }) {
+export function ActiveCampaigns({ campaigns, designs, brand, live = false }: { campaigns: CampaignSummary[]; designs: DesignSummary[]; brand: Brand; live?: boolean }) {
   return (
     <section aria-labelledby="campaigns-h">
       <SectionHeader
@@ -35,7 +35,7 @@ export function ActiveCampaigns({ campaigns, designs, brand }: { campaigns: Camp
             const thumbs = c.previewDesignIds.map((id) => designs.find((d) => d.id === id)).filter((d): d is DesignSummary => !!d);
             return (
               <li key={c.id} className="stagger" style={{ "--i": i + 4 } as React.CSSProperties}>
-                <Link href="/campaigns" className="group grid gap-4 p-5 transition-colors hover:bg-canvas sm:grid-cols-[1fr_auto] sm:items-center">
+                <Link href={live ? `/campaigns/${c.id}` : "/campaigns"} className="group grid gap-4 p-5 transition-colors hover:bg-canvas sm:grid-cols-[1fr_auto] sm:items-center">
                   <div className="min-w-0">
                     <div className="mb-2 flex flex-wrap items-center gap-2">
                       <StatusBadge status={c.status} />

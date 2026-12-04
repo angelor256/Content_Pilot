@@ -7,7 +7,7 @@
 | 3 | Brand Studio + persistence | **Done in code** — needs `0002` applied and a live pass (see checklist) |
 | 4 | Content Studio (Konva), templates, export | **Done in code** — needs `0003` applied and a live pass (see checklist) |
 | 5 | AI: copywriter, usage tracking (campaign AI → Phase 6, image generation → later) | **Done in code** — needs `0004` applied, `OPENAI_API_KEY` set and a live pass |
-| 6 | Campaign Planner | |
+| 6 | Campaign Planner | **Done in code** — needs `0006` applied and a live pass (see checklist) |
 | 7 | Calendar & library | **Done in code** — needs `0005` applied and a live pass (see checklist) |
 | 8 | Subscriptions & quotas | |
 | 9 | Publishing, analytics, collaboration | |
@@ -110,10 +110,26 @@
 - A phone-width screen shows the agenda list and no horizontal scroll.
 
 ## Known limitations (Phase 7)
-- Live create/move/delete flows were NOT exercised against a real Supabase project from the build environment. The database rules are covered by `test:rls` (114 checks), date logic and validation by unit tests, and the UI was driven in a real browser in demo mode — including the drag-and-drop wiring (the server refused the move because demo isn't an account, and the UI reverted correctly). Treat the checklist as required.
+- Live create/move/delete flows were NOT exercised against a real Supabase project from the build environment. The database rules are covered by `test:rls` (132 checks), date logic and validation by unit tests, and the UI was driven in a real browser in demo mode — including the drag-and-drop wiring (the server refused the move because demo isn't an account, and the UI reverted correctly). Treat the checklist as required.
 - No automatic publishing, reminders or notifications; "Scheduled" is a plan, not a queue.
 - Drag and drop uses the browser's native drag API: not available on touch screens (use the edit dialog) and not keyboard-operable (the edit dialog is the keyboard path).
 - Month/week windows are loaded per navigation (with a one-day margin for time-zone differences); the unscheduled tray shows the 100 newest undated pieces; a month shows at most 500 pieces.
-- No recurring items, multi-day events, multi-select, or campaign grouping yet (Phase 6). No drag to resize or reorder within a day (pieces are ordered by time).
+- No recurring items, multi-day events or multi-select. Campaign pieces are grouped on the campaign page, not visually on the calendar. No drag to resize or reorder within a day (pieces are ordered by time).
 - Library images are read-only here (manage them in Brand Studio); no folders/tags yet.
 - Time zones: dates are stored as UTC instants and shown in each viewer's local zone, so two teammates in different zones see the same moment at different clock times.
+
+## Phase 6 test checklist (needs migration 0006 applied)
+- `/campaigns` with no data shows the empty state for the active brand. **New campaign** needs a name; Build plan shows the piece count (e.g. 15 days × 3/week = 6).
+- Without `OPENAI_API_KEY`: banner says "Starter plan (no AI)", captions empty, no credit used. With it: titles and captions are filled, usage in the sidebar goes up by 1; a provider failure shows a message and uses no credit.
+- In the review step change a day, edit a title/caption, remove a piece; **Save campaign** lands on the campaign page showing those pieces.
+- `/calendar` shows the pieces on the chosen days as Drafts; open one, mark it Ready: the campaign progress moves.
+- Change the campaign status; delete with "keep pieces" (they stay on the calendar) and with "delete pieces".
+- Viewer role: can browse, cannot create/delete. Another workspace's campaigns never appear. The 51st campaign is refused with a clear message.
+- Overview → Campaigns lists your real campaigns and links to them.
+
+## Known limitations (Phase 6)
+- Live save and AI flows were NOT exercised against real Supabase/OpenAI from the build environment. Rules are covered by `test:rls` (132 checks), planning, merge, prompt and credit logic by unit tests, and the wizard was driven in a real browser in demo mode (starter plan, desktop and phone width). Treat the checklist as required.
+- The AI only fills titles and captions; it does not choose days, platforms or count. No designs are generated or attached automatically.
+- Pieces are edited in the calendar (no inline editor on the campaign page); regenerating a saved campaign isn't supported yet.
+- Day offsets are applied in the saver's local time zone at 09:00.
+- Language of AI output follows the account language setting (English or Spanish).
